@@ -1,5 +1,5 @@
 rules_version = '2';
-service cloud_firestore {
+service cloud.firestore {
   match /databases/{database}/documents {
     // Hanya pengguna yang sudah login (termasuk login anonim dari aplikasi) yang bisa baca/tulis.
     match /documents/{docId} {
