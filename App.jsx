@@ -1,0 +1,407 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight } from 'lucide-react';
+import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db, isConfigured } from './firebase';
+import { BULAN } from './lib/parseExcel';
+import ImportModal from './ImportModal';
+
+const COLLECTION = 'documents';
+const PAGE_SIZE = 100;
+const MON_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+// Tampilkan tanggal ISO sebagai 02-Nov-26 (seperti di Excel); teks lain apa adanya
+const fmt = (v) => {
+  if (!v) return '-';
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
+  return m ? `${m[3]}-${MON_ABBR[+m[2] - 1]}-${m[1].slice(2)}` : v;
+};
+
+const emptyForm = () => {
+  const now = new Date();
+  return {
+    tanggal: todayISO(), bulan: BULAN[now.getMonth()], tahun: now.getFullYear(),
+    noOrder: '', dueDate: '', namaPerusahaan: '', namaTKA: '', namaDokumen: '', pic: '',
+    remark: 'By Inbox', tanggalPengecekan: '', tanggalKirimEmail: '', catatan: '',
+  };
+};
+
+function remarkStyle(remark) {
+  const t = (remark || '').toLowerCase();
+  if (t.includes('inbox')) return 'bg-blue-100 text-blue-800 border-blue-200';
+  if (t.includes('email')) return 'bg-green-100 text-green-800 border-green-200';
+  if (t.includes('wa')) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  if (t.includes('asli')) return 'bg-amber-100 text-amber-800 border-amber-200';
+  return 'bg-slate-100 text-slate-800 border-slate-200';
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [status, setStatus] = useState(isConfigured ? 'connecting' : 'not-configured');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const now = new Date();
+  const [tahun, setTahun] = useState(now.getFullYear());
+  const [bulanIdx, setBulanIdx] = useState(now.getMonth());
+  const periode = `${tahun}-${pad(bulanIdx + 1)}`;
+
+  const [documents, setDocuments] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterTanggal, setFilterTanggal] = useState('');
+  const [page, setPage] = useState(0);
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formData, setFormData] = useState(emptyForm());
+
+  // 1. Login anonim ke Firebase
+  useEffect(() => {
+    if (!isConfigured) return;
+    signInAnonymously(auth).catch((error) => {
+      console.error('Auth error:', error);
+      setStatus('error');
+      setErrorMsg('Login ke Firebase gagal. Pastikan "Anonymous" sudah diaktifkan di Firebase Authentication.');
+    });
+    return onAuthStateChanged(auth, setUser);
+  }, []);
+
+  // 2. Muat data satu bulan saja (hemat kuota baca Firebase)
+  useEffect(() => {
+    if (!user) return;
+    setLoading(true);
+    const q = query(collection(db, COLLECTION), where('periode', '==', periode));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const rows = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+      // Tanggal terbaru di atas; dalam satu hari, urutan sesuai Excel
+      rows.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || a.id.localeCompare(b.id));
+      setDocuments(rows);
+      setStatus('live');
+      setLoading(false);
+    }, (error) => {
+      console.error('Firestore error:', error);
+      setStatus('error');
+      setErrorMsg(error.code === 'resource-exhausted'
+        ? 'Kuota baca Firebase hari ini sudah habis (paket gratis). Coba lagi besok, atau aktifkan paket Blaze.'
+        : 'Tidak bisa membaca database. Periksa Firestore Rules dan konfigurasi Firebase.');
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, [user, periode]);
+
+  useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode]);
+
+  // --- FILTERING ---
+  const tanggalList = useMemo(() => [...new Set(documents.map((d) => d.tanggal).filter(Boolean))].sort().reverse(), [documents]);
+
+  const filtered = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    return documents.filter((d) => {
+      if (filterTanggal && d.tanggal !== filterTanggal) return false;
+      if (!q) return true;
+      return [d.namaPerusahaan, d.namaTKA, d.noOrder, d.namaDokumen, d.pic, d.remark, d.catatan]
+        .some((v) => (v || '').toLowerCase().includes(q));
+    });
+  }, [documents, searchTerm, filterTanggal]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const showSubmit = pageRows.some((d) => d.submitDok);
+  const showCatatan = pageRows.some((d) => d.catatan);
+
+  // --- HANDLERS ---
+  const openNew = () => {
+    const f = emptyForm();
+    f.bulan = BULAN[bulanIdx]; f.tahun = tahun;
+    setFormData(f); setEditingId(null); setIsModalOpen(true);
+  };
+  const openEdit = (d) => {
+    setFormData({ ...emptyForm(), ...d });
+    setEditingId(d.id); setIsModalOpen(true);
+  };
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) return;
+    const bIdx = BULAN.indexOf(formData.bulan);
+    const th = Number(formData.tahun) || now.getFullYear();
+    const per = `${th}-${pad(bIdx + 1)}`;
+    const docId = editingId || `${per}_${formData.tanggal || 'tanpa-tanggal'}_m${Date.now()}`;
+    const { id, ...rest } = formData;
+    const data = { ...rest, tahun: th, periode: per };
+    Object.keys(data).forEach((k) => { if (typeof data[k] === 'string') data[k] = data[k].trim(); });
+    if (!data.catatan) delete data.catatan;
+    try {
+      await setDoc(doc(db, COLLECTION, docId), data);
+      setIsModalOpen(false); setEditingId(null);
+      if (per !== periode) { setTahun(th); setBulanIdx(bIdx); }
+    } catch (error) {
+      console.error('Error saving to Firebase:', error);
+      alert('Gagal menyimpan data: ' + error.message);
+    }
+  };
+
+  const handleDelete = async (d) => {
+    if (!user) return;
+    if (!window.confirm(`Hapus dokumen ${d.noOrder || ''} — ${d.namaTKA || d.namaPerusahaan || ''}? Data yang dihapus tidak bisa dikembalikan.`)) return;
+    try {
+      await deleteDoc(doc(db, COLLECTION, d.id));
+    } catch (error) {
+      console.error('Error deleting from Firebase:', error);
+      alert('Gagal menghapus data: ' + error.message);
+    }
+  };
+
+  const tahunOptions = [];
+  for (let y = now.getFullYear() + 1; y >= 2025; y--) tahunOptions.push(y);
+
+  const th = 'px-3 py-3 text-left text-xs font-bold text-slate-800 uppercase tracking-wider border-r border-[#8ab0ed] whitespace-nowrap';
+  const td = 'px-3 py-2.5 text-sm text-slate-600 border-r border-slate-200 align-top';
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans">
+      <header className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10">
+        <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+                DOKUMEN JADI HARIAN <span className="text-blue-600">(FINISH)</span>
+              </h1>
+              <p className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                Divisi Doc. Finish
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <span className={`h-2 w-2 rounded-full ${status === 'live' ? 'bg-green-500' : status === 'connecting' ? 'bg-slate-400' : 'bg-red-500'}`} />
+                  {status === 'live' ? 'Tersinkron' : status === 'connecting' ? 'Menghubungkan…' : 'Tidak tersambung'}
+                </span>
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setIsImportOpen(true)}
+                disabled={!user}
+                className="inline-flex items-center px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Upload className="h-4 w-4 mr-2" /> Impor Excel
+              </button>
+              <button
+                onClick={openNew}
+                disabled={!user}
+                className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Plus className="h-5 w-5 mr-2" /> Input Data Baru
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {status === 'not-configured' && (
+          <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            Konfigurasi Firebase belum diisi. Salin <code>.env.example</code> menjadi <code>.env</code> lalu isi nilainya (lihat README).
+          </div>
+        )}
+        {status === 'error' && (
+          <div className="mb-6 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMsg}</div>
+        )}
+
+        {/* Toolbar */}
+        <div className="mb-6 flex flex-col lg:flex-row justify-between lg:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 flex-1">
+            <div className="relative w-full sm:max-w-sm">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search className="h-5 w-5 text-slate-400" />
+              </div>
+              <input
+                type="text"
+                placeholder="Cari perusahaan, TKA, no order, dokumen, PIC…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
+              />
+            </div>
+            <select value={bulanIdx} onChange={(e) => { setBulanIdx(Number(e.target.value)); setFilterTanggal(''); }}
+              className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
+              {BULAN.map((b, i) => <option key={b} value={i}>{b}</option>)}
+            </select>
+            <select value={tahun} onChange={(e) => { setTahun(Number(e.target.value)); setFilterTanggal(''); }}
+              className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
+              {tahunOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <select value={filterTanggal} onChange={(e) => setFilterTanggal(e.target.value)}
+              className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
+              <option value="">Semua tanggal</option>
+              {tanggalList.map((t) => <option key={t} value={t}>{fmt(t)}</option>)}
+            </select>
+          </div>
+          <div className="text-sm text-slate-500 whitespace-nowrap">
+            {loading ? 'Memuat…' : <>Menampilkan <span className="font-semibold text-slate-800">{filtered.length.toLocaleString('id-ID')}</span> dokumen</>}
+          </div>
+        </div>
+
+        {/* Tabel */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full border-collapse">
+              <thead className="bg-[#a4c2f4]">
+                <tr>
+                  <th className={th}>Tanggal</th>
+                  <th className={`${th} text-center`}>No</th>
+                  {showSubmit && <th className={th}>Submit Dok</th>}
+                  <th className={th}>Due Date</th>
+                  <th className={th}>No Order</th>
+                  <th className={th}>Nama Perusahaan</th>
+                  <th className={th}>Nama TKA</th>
+                  <th className={th}>Nama Dokumen</th>
+                  <th className={th}>PIC</th>
+                  <th className={th}>Remark</th>
+                  <th className={th}>Tgl Pengecekan</th>
+                  <th className={th}>Tgl Kirim Email</th>
+                  {showCatatan && <th className={th}>Catatan</th>}
+                  <th className="px-3 py-3 text-center text-xs font-bold text-slate-800 uppercase tracking-wider">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {pageRows.length > 0 ? pageRows.map((d) => (
+                  <tr key={d.id} className="hover:bg-blue-50/50 transition-colors group">
+                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggal)}</td>
+                    <td className={`${td} text-center`}>{d.no || '-'}</td>
+                    {showSubmit && <td className={`${td} whitespace-nowrap`}>{fmt(d.submitDok)}</td>}
+                    <td className={`${td} whitespace-nowrap`}>{fmt(d.dueDate)}</td>
+                    <td className={`${td} font-semibold text-blue-700 whitespace-nowrap`}>{d.noOrder || '-'}</td>
+                    <td className={`${td} text-slate-900 font-medium`}>{d.namaPerusahaan || '-'}</td>
+                    <td className={td}>{d.namaTKA || '-'}</td>
+                    <td className={td}>{d.namaDokumen || '-'}</td>
+                    <td className={`${td} whitespace-nowrap`}>{d.pic || '-'}</td>
+                    <td className={td}>
+                      {d.remark
+                        ? <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${remarkStyle(d.remark)}`}>{d.remark}</span>
+                        : '-'}
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalPengecekan)}</td>
+                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalKirimEmail)}</td>
+                    {showCatatan && <td className={`${td} italic`}>{d.catatan || ''}</td>}
+                    <td className="px-3 py-2.5 text-center">
+                      <div className="flex justify-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                        <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => handleDelete(d)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus data">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr>
+                    <td colSpan={14} className="px-6 py-12 text-center text-slate-500">
+                      <FileText className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+                      {loading ? 'Memuat data…'
+                        : documents.length ? 'Tidak ada dokumen yang cocok dengan pencarian.'
+                        : `Belum ada data untuk ${BULAN[bulanIdx]} ${tahun}. Gunakan “Impor Excel” atau “Input Data Baru”.`}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {pageCount > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 text-sm text-slate-600">
+              <span>Halaman {page + 1} dari {pageCount}</span>
+              <div className="flex gap-2">
+                <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}
+                  className="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-md bg-white hover:bg-slate-50 disabled:opacity-40">
+                  <ChevronLeft className="h-4 w-4 mr-1" /> Sebelumnya
+                </button>
+                <button onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1}
+                  className="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-md bg-white hover:bg-slate-50 disabled:opacity-40">
+                  Berikutnya <ChevronRight className="h-4 w-4 ml-1" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Modal Input / Edit */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="flex items-center justify-center min-h-screen px-4 py-8">
+            <div className="fixed inset-0 bg-slate-900/50" onClick={() => setIsModalOpen(false)} />
+            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl">
+              <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-start">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">{editingId ? 'Edit Dokumen' : 'Input Dokumen Jadi Baru'}</h3>
+                  <p className="text-sm text-slate-500 mt-1">{editingId ? 'Ubah informasi dokumen di bawah ini.' : 'Isi form di bawah untuk menambahkan data harian.'}</p>
+                </div>
+                <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-md">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <form onSubmit={handleSubmit} className="px-6 py-5 bg-slate-50 rounded-b-xl">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} className="inp" /></Field>
+                  <Field label="Bulan">
+                    <select name="bulan" value={formData.bulan} onChange={handleInputChange} className="inp">
+                      {BULAN.map((b) => <option key={b}>{b}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Tahun"><input type="number" name="tahun" value={formData.tahun} onChange={handleInputChange} className="inp" /></Field>
+
+                  <Field label="No Order"><input name="noOrder" required value={formData.noOrder} onChange={handleInputChange} placeholder="85680 - A" className="inp" /></Field>
+                  <Field label="Due Date"><input name="dueDate" required value={formData.dueDate} onChange={handleInputChange} placeholder="YYYY-MM-DD" className="inp" /></Field>
+                  <Field label="PIC"><input name="pic" required value={formData.pic} onChange={handleInputChange} placeholder="Nama PIC" className="inp" /></Field>
+
+                  <Field label="Nama Perusahaan" span><input name="namaPerusahaan" required value={formData.namaPerusahaan} onChange={handleInputChange} placeholder="Woori Consulting, PT" className="inp" /></Field>
+                  <Field label="Nama TKA"><input name="namaTKA" value={formData.namaTKA} onChange={handleInputChange} placeholder="Mr. ..." className="inp" /></Field>
+                  <Field label="Nama Dokumen" span><input name="namaDokumen" required value={formData.namaDokumen} onChange={handleInputChange} placeholder="Notifikasi DKP" className="inp" /></Field>
+                  <Field label="Remark"><input name="remark" list="remark-list" value={formData.remark} onChange={handleInputChange} className="inp" /></Field>
+                  <datalist id="remark-list">
+                    <option value="By Inbox" /><option value="By Email" /><option value="By WA" /><option value="By Sistem" /><option value="Dokumen Asli" />
+                  </datalist>
+
+                  <Field label="Tgl Pengecekan Dokumen" extra={<QuickBtn onClick={() => setFormData((p) => ({ ...p, tanggalPengecekan: todayISO() }))}>Hari ini</QuickBtn>}>
+                    <input name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={handleInputChange} placeholder="YYYY-MM-DD / Dokumen Tidak Di Cek" className="inp" />
+                  </Field>
+                  <Field label="Tgl Kirim Email" extra={<QuickBtn onClick={() => setFormData((p) => ({ ...p, tanggalKirimEmail: 'Tidak Di Email' }))}>Tidak Di Email</QuickBtn>}>
+                    <input name="tanggalKirimEmail" value={formData.tanggalKirimEmail} onChange={handleInputChange} placeholder="YYYY-MM-DD" className="inp" />
+                  </Field>
+                  <Field label="Catatan"><input name="catatan" value={formData.catatan || ''} onChange={handleInputChange} className="inp" /></Field>
+                </div>
+                <div className="mt-6 pt-4 border-t border-slate-200 flex justify-end gap-3">
+                  <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50">Batal</button>
+                  <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700">{editingId ? 'Simpan Perubahan' : 'Simpan Data'}</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} />
+    </div>
+  );
+}
+
+function Field({ label, children, span, extra }) {
+  return (
+    <div className={span ? 'md:col-span-2' : ''}>
+      <label className="flex justify-between items-center text-sm font-medium text-slate-700 mb-1">{label}{extra}</label>
+      {children}
+    </div>
+  );
+}
+function QuickBtn({ children, onClick }) {
+  return <button type="button" onClick={onClick} className="text-xs text-blue-600 hover:text-blue-800 font-medium">{children}</button>;
+}
