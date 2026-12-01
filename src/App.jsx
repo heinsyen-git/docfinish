@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight } from 'lucide-react';
 import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
 import { BULAN } from './lib/parseExcel';
 import ImportModal from './ImportModal';
+import Combobox from './Combobox';
+import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
 
 const COLLECTION = 'documents';
 const PAGE_SIZE = 100;
@@ -61,6 +63,9 @@ export default function App() {
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(emptyForm());
 
+  // Daftar saran untuk form input (meta/saran)
+  const [saran, setSaran] = useState(null);
+
   // 1. Login anonim ke Firebase
   useEffect(() => {
     if (!isConfigured) return;
@@ -96,6 +101,58 @@ export default function App() {
   }, [user, periode]);
 
   useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode]);
+
+  // 3. Muat daftar saran. Jika belum ada, dibuat sekali dari seluruh data.
+  const loadSaran = async () => {
+    try {
+      const ref = doc(db, 'meta', 'saran');
+      const snap = await getDoc(ref);
+      if (snap.exists()) { setSaran(snap.data()); return; }
+      const all = await getDocs(collection(db, COLLECTION));
+      if (all.empty) { setSaran({}); return; }
+      const built = buildSaran(all.docs.map((d) => d.data()));
+      await setDoc(ref, built);
+      setSaran(built);
+    } catch (e) {
+      console.error('Gagal memuat saran:', e);
+      setSaran({});
+    }
+  };
+  useEffect(() => { if (user) loadSaran(); }, [user]);
+
+  // Gabungkan saran tersimpan + data bulan yang sedang tampil
+  const opsi = useMemo(() => {
+    const res = {};
+    SARAN_FIELDS.forEach((f) => {
+      const base = (saran && saran[f]) || [];
+      const seen = new Set(base.map(norm));
+      const extra = [];
+      documents.forEach((d) => {
+        const v = (d[f] || '').trim();
+        if (v && !seen.has(norm(v))) { seen.add(norm(v)); extra.push(v); }
+      });
+      res[f] = [...base, ...extra];
+    });
+    return res;
+  }, [saran, documents]);
+
+  // Peta perusahaan -> daftar TKA, dan TKA -> perusahaan
+  const pasangan = useMemo(() => {
+    const byP = new Map(); const byT = new Map();
+    const add = (p, t) => {
+      if (!p || !t) return;
+      const kp = norm(p); const kt = norm(t);
+      if (!byP.has(kp)) byP.set(kp, []);
+      if (!byP.get(kp).some((x) => norm(x) === kt)) byP.get(kp).push(t);
+      if (!byT.has(kt)) byT.set(kt, new Set());
+      byT.get(kt).add(p);
+    };
+    ((saran && saran.pasangan) || []).forEach((s) => { const [p, t] = s.split(SEP); add(p, t); });
+    documents.forEach((d) => add(d.namaPerusahaan, d.namaTKA));
+    return { byP, byT };
+  }, [saran, documents]);
+
+  const setField = (name) => (v) => setFormData((prev) => ({ ...prev, [name]: v }));
 
   // --- FILTERING ---
   const tanggalList = useMemo(() => [...new Set(documents.map((d) => d.tanggal).filter(Boolean))].sort().reverse(), [documents]);
@@ -144,6 +201,18 @@ export default function App() {
     try {
       await setDoc(doc(db, COLLECTION, docId), data);
       setIsModalOpen(false); setEditingId(null);
+      // Tambahkan nilai baru ke daftar saran
+      const baru = {};
+      SARAN_FIELDS.forEach((f) => {
+        const v = data[f];
+        if (v && !opsi[f].some((o) => norm(o) === norm(v))) baru[f] = arrayUnion(v);
+      });
+      if (data.namaPerusahaan && data.namaTKA) baru.pasangan = arrayUnion(`${data.namaPerusahaan}${SEP}${data.namaTKA}`);
+      if (Object.keys(baru).length) {
+        setDoc(doc(db, 'meta', 'saran'), baru, { merge: true })
+          .then(() => getDoc(doc(db, 'meta', 'saran')).then((s) => s.exists() && setSaran(s.data())))
+          .catch((e) => console.error('Gagal memperbarui saran:', e));
+      }
       if (per !== periode) { setTahun(th); setBulanIdx(bIdx); }
     } catch (error) {
       console.error('Error saving to Firebase:', error);
@@ -268,31 +337,31 @@ export default function App() {
                   <th className={th}>Tgl Pengecekan</th>
                   <th className={th}>Tgl Kirim Email</th>
                   {showCatatan && <th className={th}>Catatan</th>}
-                  <th className="px-3 py-3 text-center text-xs font-bold text-slate-800 uppercase tracking-wider">Aksi</th>
+                  <th className="sticky right-0 z-[1] bg-[#a4c2f4] px-3 py-3 text-center text-xs font-bold text-slate-800 uppercase tracking-wider border-l border-[#8ab0ed] shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {pageRows.length > 0 ? pageRows.map((d) => (
-                  <tr key={d.id} className="hover:bg-blue-50/50 transition-colors group">
+                  <tr key={d.id} className="hover:bg-blue-50 transition-colors group">
                     <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggal)}</td>
                     <td className={`${td} text-center`}>{d.no || '-'}</td>
                     {showSubmit && <td className={`${td} whitespace-nowrap`}>{fmt(d.submitDok)}</td>}
                     <td className={`${td} whitespace-nowrap`}>{fmt(d.dueDate)}</td>
-                    <td className={`${td} font-semibold text-blue-700 whitespace-nowrap`}>{d.noOrder || '-'}</td>
-                    <td className={`${td} text-slate-900 font-medium`}>{d.namaPerusahaan || '-'}</td>
+                    <td className={`${td} font-semibold text-blue-700 min-w-[7rem] max-w-[14rem] break-words`}>{d.noOrder || '-'}</td>
+                    <td className={`${td} text-slate-900 font-medium min-w-[10rem]`}>{d.namaPerusahaan || '-'}</td>
                     <td className={td}>{d.namaTKA || '-'}</td>
                     <td className={td}>{d.namaDokumen || '-'}</td>
                     <td className={`${td} whitespace-nowrap`}>{d.pic || '-'}</td>
-                    <td className={td}>
+                    <td className={`${td} min-w-[7rem] max-w-[14rem]`}>
                       {d.remark
-                        ? <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${remarkStyle(d.remark)}`}>{d.remark}</span>
+                        ? <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium border ${remarkStyle(d.remark)}`}>{d.remark}</span>
                         : '-'}
                     </td>
                     <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalPengecekan)}</td>
                     <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalKirimEmail)}</td>
                     {showCatatan && <td className={`${td} italic`}>{d.catatan || ''}</td>}
-                    <td className="px-3 py-2.5 text-center">
-                      <div className="flex justify-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                    <td className="sticky right-0 z-[1] bg-white group-hover:bg-blue-50 px-2 py-2.5 text-center border-l border-slate-200 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                      <div className="flex justify-center gap-1">
                         <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
                           <Edit2 className="h-4 w-4" />
                         </button>
@@ -343,7 +412,7 @@ export default function App() {
               <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-start">
                 <div>
                   <h3 className="text-lg font-semibold text-slate-900">{editingId ? 'Edit Dokumen' : 'Input Dokumen Jadi Baru'}</h3>
-                  <p className="text-sm text-slate-500 mt-1">{editingId ? 'Ubah informasi dokumen di bawah ini.' : 'Isi form di bawah untuk menambahkan data harian.'}</p>
+                  <p className="text-sm text-slate-500 mt-1">{editingId ? 'Ubah informasi dokumen di bawah ini.' : 'Isi form di bawah untuk menambahkan data harian.'} Kolom bertanda ▾ menampilkan saran dari data sebelumnya{saran === null ? ' (memuat…)' : ''}.</p>
                 </div>
                 <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-md">
                   <X className="h-5 w-5" />
@@ -361,15 +430,28 @@ export default function App() {
 
                   <Field label="No Order"><input name="noOrder" required value={formData.noOrder} onChange={handleInputChange} placeholder="85680 - A" className="inp" /></Field>
                   <Field label="Due Date"><input name="dueDate" required value={formData.dueDate} onChange={handleInputChange} placeholder="YYYY-MM-DD" className="inp" /></Field>
-                  <Field label="PIC"><input name="pic" required value={formData.pic} onChange={handleInputChange} placeholder="Nama PIC" className="inp" /></Field>
+                  <Field label="PIC"><Combobox name="pic" required value={formData.pic} onChange={setField('pic')} options={opsi.pic} placeholder="Ketik / pilih PIC" /></Field>
 
-                  <Field label="Nama Perusahaan" span><input name="namaPerusahaan" required value={formData.namaPerusahaan} onChange={handleInputChange} placeholder="Woori Consulting, PT" className="inp" /></Field>
-                  <Field label="Nama TKA"><input name="namaTKA" value={formData.namaTKA} onChange={handleInputChange} placeholder="Mr. ..." className="inp" /></Field>
-                  <Field label="Nama Dokumen" span><input name="namaDokumen" required value={formData.namaDokumen} onChange={handleInputChange} placeholder="Notifikasi DKP" className="inp" /></Field>
-                  <Field label="Remark"><input name="remark" list="remark-list" value={formData.remark} onChange={handleInputChange} className="inp" /></Field>
-                  <datalist id="remark-list">
-                    <option value="By Inbox" /><option value="By Email" /><option value="By WA" /><option value="By Sistem" /><option value="Dokumen Asli" />
-                  </datalist>
+                  <Field label="Nama Perusahaan" span>
+                    <Combobox name="namaPerusahaan" required value={formData.namaPerusahaan} onChange={setField('namaPerusahaan')}
+                      options={opsi.namaPerusahaan} placeholder="Ketik untuk mencari, mis. HMMI" />
+                  </Field>
+                  <Field label="Nama TKA">
+                    <Combobox name="namaTKA" value={formData.namaTKA} onChange={setField('namaTKA')}
+                      options={opsi.namaTKA} priorityLabel="perusahaan ini"
+                      priority={pasangan.byP.get(norm(formData.namaPerusahaan)) || []}
+                      onPick={(t) => {
+                        // TKA hanya terdaftar di satu perusahaan -> isi otomatis jika perusahaan masih kosong
+                        const ps = pasangan.byT.get(norm(t));
+                        if (ps && ps.size === 1) setFormData((prev) => (prev.namaPerusahaan ? prev : { ...prev, namaPerusahaan: [...ps][0] }));
+                      }}
+                      placeholder="Mr. / Ms. ..." />
+                  </Field>
+                  <Field label="Nama Dokumen" span>
+                    <Combobox name="namaDokumen" required value={formData.namaDokumen} onChange={setField('namaDokumen')}
+                      options={opsi.namaDokumen} placeholder="Ketik untuk mencari, mis. Notifikasi DKP" />
+                  </Field>
+                  <Field label="Remark"><Combobox name="remark" value={formData.remark} onChange={setField('remark')} options={opsi.remark} /></Field>
 
                   <Field label="Tgl Pengecekan Dokumen" extra={<QuickBtn onClick={() => setFormData((p) => ({ ...p, tanggalPengecekan: todayISO() }))}>Hari ini</QuickBtn>}>
                     <input name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={handleInputChange} placeholder="YYYY-MM-DD / Dokumen Tidak Di Cek" className="inp" />
@@ -389,7 +471,7 @@ export default function App() {
         </div>
       )}
 
-      <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} />
+      <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} onDone={loadSaran} />
     </div>
   );
 }
