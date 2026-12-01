@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { X, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
-import { doc, writeBatch } from 'firebase/firestore';
+import { doc, writeBatch, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { parseDocFinishExcel, BULAN } from './lib/parseExcel';
+import { buildSaran, mergeSaran } from './lib/saran';
 
 const COLLECTION = 'documents';
 const BATCH_SIZE = 450; // batas Firestore 500 operasi per batch
@@ -63,6 +64,13 @@ export default function ImportModal({ open, onClose, onDone }) {
         await batch.commit();
         setProgress({ done: Math.min(i + BATCH_SIZE, ops.length), total: ops.length });
       }
+      // Perbarui daftar saran form input dengan nilai dari file ini
+      try {
+        const ref = doc(db, 'meta', 'saran');
+        const old = await getDoc(ref);
+        const merged = mergeSaran(old.exists() ? old.data() : null, buildSaran(chosenRows));
+        await setDoc(ref, merged);
+      } catch (e) { console.error('Gagal memperbarui saran:', e); }
       setFinished({ jumlah: chosenRows.length });
       onDone?.();
     } catch (e) {
