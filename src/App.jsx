@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
@@ -167,7 +167,14 @@ export default function App() {
     });
   }, [documents, searchTerm, filterTanggal]);
 
+  const tableRef = useRef(null);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const goPage = (n) => {
+    const next = Math.min(pageCount - 1, Math.max(0, n));
+    if (next === page) return;
+    setPage(next);
+    tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const showSubmit = pageRows.some((d) => d.submitDok);
   const showCatatan = pageRows.some((d) => d.catatan);
@@ -319,7 +326,7 @@ export default function App() {
         </div>
 
         {/* Tabel */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div ref={tableRef} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-24">
           <div className="overflow-x-auto">
             <table className="min-w-full border-collapse">
               <thead className="bg-[#a4c2f4]">
@@ -386,19 +393,7 @@ export default function App() {
           </div>
 
           {pageCount > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 text-sm text-slate-600">
-              <span>Halaman {page + 1} dari {pageCount}</span>
-              <div className="flex gap-2">
-                <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}
-                  className="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-md bg-white hover:bg-slate-50 disabled:opacity-40">
-                  <ChevronLeft className="h-4 w-4 mr-1" /> Sebelumnya
-                </button>
-                <button onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1}
-                  className="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-md bg-white hover:bg-slate-50 disabled:opacity-40">
-                  Berikutnya <ChevronRight className="h-4 w-4 ml-1" />
-                </button>
-              </div>
-            </div>
+            <Pager page={page} pageCount={pageCount} total={filtered.length} onGo={goPage} />
           )}
         </div>
       </main>
@@ -486,4 +481,67 @@ function Field({ label, children, span, extra }) {
 }
 function QuickBtn({ children, onClick }) {
   return <button type="button" onClick={onClick} className="text-xs text-blue-600 hover:text-blue-800 font-medium">{children}</button>;
+}
+
+// Nomor halaman yang ditampilkan: 1 … 4 5 [6] 7 8 … 12
+function pageList(page, count) {
+  const set = new Set([0, count - 1]);
+  for (let i = page - 2; i <= page + 2; i++) if (i >= 0 && i < count) set.add(i);
+  const sorted = [...set].sort((a, b) => a - b);
+  const out = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push(n - sorted[i - 1] === 2 ? n - 1 : `gap${n}`);
+    out.push(n);
+  });
+  return out;
+}
+
+function Pager({ page, pageCount, total, onGo }) {
+  const [jump, setJump] = useState('');
+  const from = page * PAGE_SIZE + 1;
+  const to = Math.min(total, (page + 1) * PAGE_SIZE);
+  const btn = 'inline-flex items-center justify-center h-9 min-w-[2.25rem] px-2 border rounded-md text-sm disabled:opacity-40 disabled:cursor-not-allowed';
+  const idle = 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
+  const submitJump = (e) => {
+    e.preventDefault();
+    const n = parseInt(jump, 10);
+    if (n >= 1 && n <= pageCount) onGo(n - 1);
+    setJump('');
+  };
+  return (
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 text-sm text-slate-600">
+      <span>
+        Menampilkan <strong className="text-slate-800">{from.toLocaleString('id-ID')}–{to.toLocaleString('id-ID')}</strong> dari{' '}
+        <strong className="text-slate-800">{total.toLocaleString('id-ID')}</strong> · Halaman {page + 1} dari {pageCount}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => onGo(0)} disabled={page === 0} className={`${btn} ${idle}`} title="Halaman awal">
+          <ChevronsLeft className="h-4 w-4 mr-1" /> Awal
+        </button>
+        <button type="button" onClick={() => onGo(page - 1)} disabled={page === 0} className={`${btn} ${idle}`} title="Sebelumnya" aria-label="Halaman sebelumnya">
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        {pageList(page, pageCount).map((n) => (typeof n === 'string' ? (
+          <span key={n} className="px-1 text-slate-400">…</span>
+        ) : (
+          <button key={n} type="button" onClick={() => onGo(n)} aria-current={n === page ? 'page' : undefined}
+            className={`${btn} ${n === page ? 'border-blue-600 bg-blue-600 text-white font-semibold' : idle}`}>
+            {n + 1}
+          </button>
+        )))}
+        <button type="button" onClick={() => onGo(page + 1)} disabled={page >= pageCount - 1} className={`${btn} ${idle}`} title="Berikutnya" aria-label="Halaman berikutnya">
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        <button type="button" onClick={() => onGo(pageCount - 1)} disabled={page >= pageCount - 1} className={`${btn} ${idle}`} title="Halaman terakhir">
+          Akhir <ChevronsRight className="h-4 w-4 ml-1" />
+        </button>
+        <form onSubmit={submitJump} className="flex items-center gap-1 ml-2">
+          <span className="text-slate-500">Ke</span>
+          <input type="number" min={1} max={pageCount} value={jump} onChange={(e) => setJump(e.target.value)}
+            placeholder={String(page + 1)} aria-label="Lompat ke halaman"
+            className="w-16 h-9 px-2 border border-slate-300 rounded-md text-sm" />
+        </form>
+      </div>
+    </div>
+  );
 }
