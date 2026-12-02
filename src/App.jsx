@@ -579,7 +579,7 @@ export default function App() {
               <form onSubmit={handleSubmit} className="px-6 py-5 bg-slate-50 rounded-b-xl">
                 <FormProgress data={formData} />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} className="inp" /></Field>
+                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* abaikan */ } }} className="inp cursor-pointer" /></Field>
                   <Field label="Bulan">
                     <select name="bulan" value={formData.bulan} onChange={handleInputChange} className="inp">
                       {BULAN.map((b) => <option key={b}>{b}</option>)}
@@ -588,7 +588,7 @@ export default function App() {
                   <Field label="Tahun"><input type="number" name="tahun" value={formData.tahun} onChange={handleInputChange} className="inp" /></Field>
 
                   <Field label="No Order"><input name="noOrder" required value={formData.noOrder} onChange={handleInputChange} placeholder="85680 - A" className="inp" /></Field>
-                  <Field label="Due Date"><input name="dueDate" required value={formData.dueDate} onChange={handleInputChange} placeholder="YYYY-MM-DD" className="inp" /></Field>
+                  <Field label="Due Date"><DateOrText name="dueDate" required value={formData.dueDate} onChange={setField('dueDate')} /></Field>
                   <Field label="PIC"><Combobox name="pic" required value={formData.pic} onChange={setField('pic')} options={opsi.pic} placeholder="Ketik / pilih PIC" /></Field>
 
                   <Field label="Nama Perusahaan" span>
@@ -612,11 +612,17 @@ export default function App() {
                   </Field>
                   <Field label="Remark"><Combobox name="remark" value={formData.remark} onChange={setField('remark')} options={opsi.remark} /></Field>
 
-                  <Field label="Tgl Pengecekan Dokumen" extra={<QuickBtn onClick={() => setFormData((p) => ({ ...p, tanggalPengecekan: todayISO() }))}>Hari ini</QuickBtn>}>
-                    <input name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={handleInputChange} placeholder="YYYY-MM-DD / Dokumen Tidak Di Cek" className="inp" />
+                  <Field label="Tgl Pengecekan Dokumen" extra={<span className="flex gap-2">
+                    <QuickBtn onClick={() => setField('tanggalPengecekan')(todayISO())}>Hari ini</QuickBtn>
+                    <QuickBtn onClick={() => setField('tanggalPengecekan')('Dokumen Tidak Di Cek')}>Tidak Di Cek</QuickBtn>
+                  </span>}>
+                    <DateOrText name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={setField('tanggalPengecekan')} />
                   </Field>
-                  <Field label="Tgl Kirim Email" extra={<QuickBtn onClick={() => setFormData((p) => ({ ...p, tanggalKirimEmail: 'Tidak Di Email' }))}>Tidak Di Email</QuickBtn>}>
-                    <input name="tanggalKirimEmail" value={formData.tanggalKirimEmail} onChange={handleInputChange} placeholder="YYYY-MM-DD" className="inp" />
+                  <Field label="Tgl Kirim Email" extra={<span className="flex gap-2">
+                    <QuickBtn onClick={() => setField('tanggalKirimEmail')(todayISO())}>Hari ini</QuickBtn>
+                    <QuickBtn onClick={() => setField('tanggalKirimEmail')('Tidak Di Email')}>Tidak Di Email</QuickBtn>
+                  </span>}>
+                    <DateOrText name="tanggalKirimEmail" value={formData.tanggalKirimEmail} onChange={setField('tanggalKirimEmail')} />
                   </Field>
                   <Field label="Catatan"><input name="catatan" value={formData.catatan || ''} onChange={handleInputChange} className="inp" /></Field>
                 </div>
@@ -638,7 +644,7 @@ export default function App() {
 function Field({ label, children, span, extra }) {
   return (
     <div className={span ? 'md:col-span-2' : ''}>
-      <label className="flex justify-between items-center text-sm font-medium text-slate-700 mb-1">{label}{extra}</label>
+      <label className="flex flex-wrap justify-between items-center gap-x-2 text-sm font-medium text-slate-700 mb-1">{label}{extra}</label>
       {children}
     </div>
   );
@@ -734,5 +740,28 @@ function FormProgress({ data }) {
       </div>
       {!done && <p className="mt-1.5 text-xs text-amber-800">Belum diisi: {belum.map((w) => w.l).join(', ')}</p>}
     </div>
+  );
+}
+
+// Kolom tanggal dengan kalender (sama seperti "Tanggal (hari laporan)").
+// Jika isinya teks (mis. "Tidak Di Email" atau data lama dari Excel), ditampilkan sebagai label
+// dengan tombol × untuk kembali memilih tanggal.
+function DateOrText({ name, value, onChange, required }) {
+  const v = String(value || '');
+  const isText = v !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (isText) {
+    return (
+      <div className="flex items-center gap-2 w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-100 text-sm">
+        <span className="flex-1 truncate text-slate-800" title={v}>{v}</span>
+        <button type="button" onClick={() => onChange('')} title="Ganti dengan tanggal" aria-label="Ganti dengan tanggal"
+          className="text-slate-400 hover:text-red-600 shrink-0"><X className="h-4 w-4" /></button>
+        <input type="hidden" name={name} value={v} />
+      </div>
+    );
+  }
+  return (
+    <input type="date" name={name} required={required} value={v} onChange={(e) => onChange(e.target.value)}
+      onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* browser lama: kalender lewat ikon */ } }}
+      className="inp cursor-pointer" />
   );
 }
