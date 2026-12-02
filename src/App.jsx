@@ -579,7 +579,7 @@ export default function App() {
               <form onSubmit={handleSubmit} className="px-6 py-5 bg-slate-50 rounded-b-xl">
                 <FormProgress data={formData} />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* abaikan */ } }} className="inp cursor-pointer" /></Field>
+                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* abaikan */ } }} className="inp h-[38px] cursor-pointer" /></Field>
                   <Field label="Bulan">
                     <select name="bulan" value={formData.bulan} onChange={handleInputChange} className="inp">
                       {BULAN.map((b) => <option key={b}>{b}</option>)}
@@ -612,17 +612,13 @@ export default function App() {
                   </Field>
                   <Field label="Remark"><Combobox name="remark" value={formData.remark} onChange={setField('remark')} options={opsi.remark} /></Field>
 
-                  <Field label="Tgl Pengecekan Dokumen" extra={<span className="flex gap-2">
-                    <QuickBtn onClick={() => setField('tanggalPengecekan')(todayISO())}>Hari ini</QuickBtn>
-                    <QuickBtn onClick={() => setField('tanggalPengecekan')('Dokumen Tidak Di Cek')}>Tidak Di Cek</QuickBtn>
-                  </span>}>
-                    <DateOrText name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={setField('tanggalPengecekan')} />
+                  <Field label="Tgl Pengecekan">
+                    <DateOrText name="tanggalPengecekan" value={formData.tanggalPengecekan} onChange={setField('tanggalPengecekan')}
+                      quick={[{ label: 'Hari ini', value: todayISO() }, { label: 'Tidak Di Cek', value: 'Dokumen Tidak Di Cek' }]} />
                   </Field>
-                  <Field label="Tgl Kirim Email" extra={<span className="flex gap-2">
-                    <QuickBtn onClick={() => setField('tanggalKirimEmail')(todayISO())}>Hari ini</QuickBtn>
-                    <QuickBtn onClick={() => setField('tanggalKirimEmail')('Tidak Di Email')}>Tidak Di Email</QuickBtn>
-                  </span>}>
-                    <DateOrText name="tanggalKirimEmail" value={formData.tanggalKirimEmail} onChange={setField('tanggalKirimEmail')} />
+                  <Field label="Tgl Kirim Email">
+                    <DateOrText name="tanggalKirimEmail" value={formData.tanggalKirimEmail} onChange={setField('tanggalKirimEmail')}
+                      quick={[{ label: 'Hari ini', value: todayISO() }, { label: 'Tidak Di Email', value: 'Tidak Di Email' }]} />
                   </Field>
                   <Field label="Catatan"><input name="catatan" value={formData.catatan || ''} onChange={handleInputChange} className="inp" /></Field>
                 </div>
@@ -648,9 +644,6 @@ function Field({ label, children, span, extra }) {
       {children}
     </div>
   );
-}
-function QuickBtn({ children, onClick }) {
-  return <button type="button" onClick={onClick} className="text-xs text-blue-600 hover:text-blue-800 font-medium">{children}</button>;
 }
 
 // Nomor halaman yang ditampilkan: 1 … 4 5 [6] 7 8 … 12
@@ -746,22 +739,39 @@ function FormProgress({ data }) {
 // Kolom tanggal dengan kalender (sama seperti "Tanggal (hari laporan)").
 // Jika isinya teks (mis. "Tidak Di Email" atau data lama dari Excel), ditampilkan sebagai label
 // dengan tombol × untuk kembali memilih tanggal.
-function DateOrText({ name, value, onChange, required }) {
+function DateOrText({ name, value, onChange, required, quick = [] }) {
   const v = String(value || '');
   const isText = v !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(v);
-  if (isText) {
-    return (
-      <div className="flex items-center gap-2 w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-100 text-sm">
-        <span className="flex-1 truncate text-slate-800" title={v}>{v}</span>
-        <button type="button" onClick={() => onChange('')} title="Ganti dengan tanggal" aria-label="Ganti dengan tanggal"
-          className="text-slate-400 hover:text-red-600 shrink-0"><X className="h-4 w-4" /></button>
-        <input type="hidden" name={name} value={v} />
-      </div>
-    );
-  }
-  return (
+  const field = isText ? (
+    <div className="flex items-center gap-2 w-full h-[38px] px-3 border border-slate-300 rounded-lg bg-slate-100 text-sm">
+      <span className="flex-1 truncate text-slate-800" title={v}>{v}</span>
+      <button type="button" onClick={() => onChange('')} title="Ganti dengan tanggal" aria-label="Ganti dengan tanggal"
+        className="text-slate-400 hover:text-red-600 shrink-0"><X className="h-4 w-4" /></button>
+      <input type="hidden" name={name} value={v} />
+    </div>
+  ) : (
     <input type="date" name={name} required={required} value={v} onChange={(e) => onChange(e.target.value)}
-      onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* browser lama: kalender lewat ikon */ } }}
-      className="inp cursor-pointer" />
+      onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* kalender lewat ikon */ } }}
+      className="inp h-[38px] cursor-pointer" />
+  );
+  return (
+    <div>
+      {field}
+      {quick.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {quick.map((q) => {
+            const on = v === q.value;
+            return (
+              <button key={q.label} type="button" onClick={() => onChange(q.value)} aria-pressed={on}
+                className={`px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${on
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700'}`}>
+                {q.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
