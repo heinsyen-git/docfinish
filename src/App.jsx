@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
@@ -69,6 +69,12 @@ export default function App() {
 
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  // Mode "Semua bulan": seluruh data dimuat sekali (sesuai permintaan), lalu dicari/difilter di browser
+  const [semua, setSemua] = useState(false);
+  const [allDocs, setAllDocs] = useState(null);
+  const [allLoading, setAllLoading] = useState(false);
+  const [allLoadedAt, setAllLoadedAt] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTanggal, setFilterTanggal] = useState('');
   const [page, setPage] = useState(0);
@@ -116,7 +122,7 @@ export default function App() {
     return () => unsubscribe();
   }, [user, periode]);
 
-  useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode, hanyaKurang]);
+  useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode, hanyaKurang, semua]);
 
   // 3. Muat daftar saran. Jika belum ada, dibuat sekali dari seluruh data.
   const loadSaran = async () => {
@@ -171,22 +177,55 @@ export default function App() {
   const setField = (name) => (v) => setFormData((prev) => ({ ...prev, [name]: v }));
 
   // --- FILTERING ---
-  const tanggalList = useMemo(() => [...new Set(documents.map((d) => d.tanggal).filter(Boolean))].sort().reverse(), [documents]);
+  const loadAll = async () => {
+    if (!user) return;
+    setAllLoading(true);
+    try {
+      const snap = await getDocs(collection(db, COLLECTION));
+      setAllDocs(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      setAllLoadedAt(new Date());
+    } catch (e) {
+      console.error('Gagal memuat semua data:', e);
+      alert(e.code === 'resource-exhausted'
+        ? 'Kuota baca Firebase hari ini sudah habis. Pencarian semua bulan belum bisa dipakai sampai besok.'
+        : 'Gagal memuat semua data: ' + e.message);
+      setSemua(false);
+    } finally {
+      setAllLoading(false);
+    }
+  };
+  const pilihSemua = (on) => {
+    setSemua(on);
+    setFilterTanggal('');
+    if (on && !allDocs && !allLoading) loadAll();
+  };
+
+  // Sumber data tabel: satu bulan (live) atau semua bulan.
+  // Data bulan yang sedang tersambung live menggantikan salinan lamanya di daftar "semua".
+  const sourceDocs = useMemo(() => {
+    if (!semua) return documents;
+    if (!allDocs) return [];
+    const rows = allDocs.filter((d) => d.periode !== periode).concat(documents);
+    return rows.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || a.id.localeCompare(b.id));
+  }, [semua, allDocs, documents, periode]);
+  const scopeLabel = semua ? 'semua bulan' : `${BULAN[bulanIdx]} ${tahun}`;
+
+  const tanggalList = useMemo(() => [...new Set(sourceDocs.map((d) => d.tanggal).filter(Boolean))].sort().reverse(), [sourceDocs]);
 
   const filtered = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    return documents.filter((d) => {
+    return sourceDocs.filter((d) => {
       if (filterTanggal && d.tanggal !== filterTanggal) return false;
       if (hanyaKurang && !kurangDari(d).length) return false;
       if (!q) return true;
       return [d.namaPerusahaan, d.namaTKA, d.noOrder, d.namaDokumen, d.pic, d.remark, d.catatan]
         .some((v) => (v || '').toLowerCase().includes(q));
     });
-  }, [documents, searchTerm, filterTanggal, hanyaKurang]);
+  }, [sourceDocs, searchTerm, filterTanggal, hanyaKurang]);
 
   // Rekap kelengkapan untuk bulan (dan tanggal) yang dipilih
   const kelengkapan = useMemo(() => {
-    const scope = documents.filter((d) => !filterTanggal || d.tanggal === filterTanggal);
+    const scope = sourceDocs.filter((d) => !filterTanggal || d.tanggal === filterTanggal);
     const perKolom = {};
     let kurang = 0;
     scope.forEach((d) => {
@@ -197,7 +236,7 @@ export default function App() {
     const total = scope.length;
     const pct = total ? Math.floor(((total - kurang) / total) * 1000) / 10 : 100;
     return { total, kurang, lengkap: total - kurang, pct, perKolom };
-  }, [documents, filterTanggal]);
+  }, [sourceDocs, filterTanggal]);
   useEffect(() => { if (hanyaKurang && kelengkapan.kurang === 0) setHanyaKurang(false); }, [hanyaKurang, kelengkapan.kurang]);
 
   const tableRef = useRef(null);
@@ -244,6 +283,7 @@ export default function App() {
     if (!data.catatan) delete data.catatan;
     try {
       await setDoc(doc(db, COLLECTION, docId), data);
+      setAllDocs((all) => (all ? [...all.filter((x) => x.id !== docId), { ...data, id: docId }] : all));
       setIsModalOpen(false); setEditingId(null);
       // Tambahkan nilai baru ke daftar saran
       const baru = {};
@@ -257,7 +297,7 @@ export default function App() {
           .then(() => getDoc(doc(db, 'meta', 'saran')).then((s) => s.exists() && setSaran(s.data())))
           .catch((e) => console.error('Gagal memperbarui saran:', e));
       }
-      if (per !== periode) { setTahun(th); setBulanIdx(bIdx); }
+      if (per !== periode && !semua) { setTahun(th); setBulanIdx(bIdx); }
     } catch (error) {
       console.error('Error saving to Firebase:', error);
       alert('Gagal menyimpan data: ' + error.message);
@@ -269,6 +309,7 @@ export default function App() {
     if (!window.confirm(`Hapus dokumen ${d.noOrder || ''} — ${d.namaTKA || d.namaPerusahaan || ''}? Data yang dihapus tidak bisa dikembalikan.`)) return;
     try {
       await deleteDoc(doc(db, COLLECTION, d.id));
+      setAllDocs((all) => (all ? all.filter((x) => x.id !== d.id) : all));
     } catch (error) {
       console.error('Error deleting from Firebase:', error);
       alert('Gagal menghapus data: ' + error.message);
@@ -329,7 +370,32 @@ export default function App() {
         )}
 
         {/* Toolbar */}
-        <div className="mb-6 flex flex-col lg:flex-row justify-between lg:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+        <div className="mb-6 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="text-sm text-slate-500 mr-1">Tampilkan data:</span>
+            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Cakupan data">
+              <button type="button" onClick={() => pilihSemua(false)} aria-pressed={!semua}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md ${!semua ? 'bg-white shadow-sm text-blue-700 border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}>
+                <CalendarDays className="h-4 w-4" /> Per bulan
+              </button>
+              <button type="button" onClick={() => pilihSemua(true)} aria-pressed={semua}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md ${semua ? 'bg-white shadow-sm text-blue-700 border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}>
+                <Layers className="h-4 w-4" /> Semua bulan &amp; tanggal
+              </button>
+            </div>
+            {semua && (
+              <span className="inline-flex items-center gap-2 text-xs text-slate-500">
+                {allLoading ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat semua data…</>
+                  : allLoadedAt && <>Dimuat {allLoadedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</>}
+                {!allLoading && (
+                  <button type="button" onClick={loadAll} className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">
+                    <RefreshCw className="h-3.5 w-3.5" /> Muat ulang
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4">
           <div className="flex flex-col sm:flex-row flex-wrap gap-3 flex-1">
             <div className="relative w-full sm:max-w-sm">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -337,12 +403,13 @@ export default function App() {
               </div>
               <input
                 type="text"
-                placeholder="Cari perusahaan, TKA, no order, dokumen, PIC…"
+                placeholder={semua ? 'Cari di semua bulan: perusahaan, TKA, no order…' : 'Cari perusahaan, TKA, no order, dokumen, PIC…'}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
               />
             </div>
+            {!semua && <>
             <select value={bulanIdx} onChange={(e) => { setBulanIdx(Number(e.target.value)); setFilterTanggal(''); }}
               className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
               {BULAN.map((b, i) => <option key={b} value={i}>{b}</option>)}
@@ -351,6 +418,7 @@ export default function App() {
               className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
               {tahunOptions.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
+            </>}
             <select value={filterTanggal} onChange={(e) => setFilterTanggal(e.target.value)}
               className="py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white sm:text-sm">
               <option value="">Semua tanggal</option>
@@ -358,12 +426,22 @@ export default function App() {
             </select>
           </div>
           <div className="text-sm text-slate-500 whitespace-nowrap">
-            {loading ? 'Memuat…' : <>Menampilkan <span className="font-semibold text-slate-800">{filtered.length.toLocaleString('id-ID')}</span> dokumen</>}
+            {loading || allLoading ? 'Memuat…' : <>Menampilkan <span className="font-semibold text-slate-800">{filtered.length.toLocaleString('id-ID')}</span> dokumen{semua && ' dari semua bulan'}</>}
           </div>
+          </div>
+          {!semua && searchTerm.trim() && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+              <span>Pencarian “<strong>{searchTerm.trim()}</strong>” saat ini hanya di {BULAN[bulanIdx]} {tahun}.</span>
+              <button type="button" onClick={() => pilihSemua(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700">
+                <Layers className="h-4 w-4" /> Cari di semua bulan &amp; tanggal
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Kelengkapan data */}
-        {!loading && kelengkapan.total > 0 && (
+        {!loading && !allLoading && kelengkapan.total > 0 && (
           <div className={`mb-6 rounded-xl border p-4 ${kelengkapan.kurang ? 'bg-amber-50 border-amber-200' : 'bg-green-50 border-green-200'}`}>
             <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between">
               <div className="flex items-start gap-2">
@@ -373,11 +451,11 @@ export default function App() {
                 <div className="text-sm">
                   {kelengkapan.kurang ? (
                     <p className="text-amber-900">
-                      <strong>{kelengkapan.kurang.toLocaleString('id-ID')} dokumen belum lengkap</strong> di {filterTanggal ? fmt(filterTanggal) : `${BULAN[bulanIdx]} ${tahun}`}.
+                      <strong>{kelengkapan.kurang.toLocaleString('id-ID')} dokumen belum lengkap</strong> di {filterTanggal ? fmt(filterTanggal) : scopeLabel}.
                       {' '}Kolom kosong ditandai <span className="inline-block px-1.5 rounded bg-amber-100 border border-amber-300 text-amber-800 text-xs">Belum diisi</span>.
                     </p>
                   ) : (
-                    <p className="text-green-900"><strong>Semua data lengkap</strong> untuk {filterTanggal ? fmt(filterTanggal) : `${BULAN[bulanIdx]} ${tahun}`}.</p>
+                    <p className="text-green-900"><strong>Semua data lengkap</strong> untuk {filterTanggal ? fmt(filterTanggal) : scopeLabel}.</p>
                   )}
                   {kelengkapan.kurang > 0 && (
                     <p className="mt-1 text-xs text-amber-800">
@@ -466,8 +544,9 @@ export default function App() {
                   <tr>
                     <td colSpan={14} className="px-6 py-12 text-center text-slate-500">
                       <FileText className="mx-auto h-10 w-10 text-slate-300 mb-3" />
-                      {loading ? 'Memuat data…'
-                        : documents.length ? 'Tidak ada dokumen yang cocok dengan pencarian.'
+                      {loading || allLoading ? 'Memuat data…'
+                        : sourceDocs.length ? 'Tidak ada dokumen yang cocok dengan pencarian.'
+                        : semua ? 'Belum ada data.'
                         : `Belum ada data untuk ${BULAN[bulanIdx]} ${tahun}. Gunakan “Impor Excel” atau “Input Data Baru”.`}
                     </td>
                   </tr>
