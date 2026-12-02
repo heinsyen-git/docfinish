@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
@@ -13,6 +13,21 @@ const PAGE_SIZE = 100;
 const MON_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
+
+// Kolom yang wajib terisi agar satu baris dianggap "lengkap".
+// Nama TKA tidak wajib karena sebagian dokumen memang milik perusahaan (tanpa TKA).
+const WAJIB = [
+  { f: 'dueDate', l: 'Due Date' },
+  { f: 'noOrder', l: 'No Order' },
+  { f: 'namaPerusahaan', l: 'Nama Perusahaan' },
+  { f: 'namaDokumen', l: 'Nama Dokumen' },
+  { f: 'pic', l: 'PIC' },
+  { f: 'remark', l: 'Remark' },
+  { f: 'tanggalPengecekan', l: 'Tgl Pengecekan' },
+  { f: 'tanggalKirimEmail', l: 'Tgl Kirim Email' },
+];
+const kosong = (v) => { const t = String(v ?? '').trim(); return !t || t === '-' || t === '—'; };
+const kurangDari = (d) => WAJIB.filter((w) => kosong(d[w.f]));
 const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -57,6 +72,7 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTanggal, setFilterTanggal] = useState('');
   const [page, setPage] = useState(0);
+  const [hanyaKurang, setHanyaKurang] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -100,7 +116,7 @@ export default function App() {
     return () => unsubscribe();
   }, [user, periode]);
 
-  useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode]);
+  useEffect(() => { setPage(0); }, [searchTerm, filterTanggal, periode, hanyaKurang]);
 
   // 3. Muat daftar saran. Jika belum ada, dibuat sekali dari seluruh data.
   const loadSaran = async () => {
@@ -161,11 +177,28 @@ export default function App() {
     const q = searchTerm.toLowerCase().trim();
     return documents.filter((d) => {
       if (filterTanggal && d.tanggal !== filterTanggal) return false;
+      if (hanyaKurang && !kurangDari(d).length) return false;
       if (!q) return true;
       return [d.namaPerusahaan, d.namaTKA, d.noOrder, d.namaDokumen, d.pic, d.remark, d.catatan]
         .some((v) => (v || '').toLowerCase().includes(q));
     });
-  }, [documents, searchTerm, filterTanggal]);
+  }, [documents, searchTerm, filterTanggal, hanyaKurang]);
+
+  // Rekap kelengkapan untuk bulan (dan tanggal) yang dipilih
+  const kelengkapan = useMemo(() => {
+    const scope = documents.filter((d) => !filterTanggal || d.tanggal === filterTanggal);
+    const perKolom = {};
+    let kurang = 0;
+    scope.forEach((d) => {
+      const m = kurangDari(d);
+      if (m.length) kurang++;
+      m.forEach((w) => { perKolom[w.l] = (perKolom[w.l] || 0) + 1; });
+    });
+    const total = scope.length;
+    const pct = total ? Math.floor(((total - kurang) / total) * 1000) / 10 : 100;
+    return { total, kurang, lengkap: total - kurang, pct, perKolom };
+  }, [documents, filterTanggal]);
+  useEffect(() => { if (hanyaKurang && kelengkapan.kurang === 0) setHanyaKurang(false); }, [hanyaKurang, kelengkapan.kurang]);
 
   const tableRef = useRef(null);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -197,6 +230,10 @@ export default function App() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!user) return;
+    const belum = kurangDari(formData);
+    if (belum.length && !window.confirm(
+      `Data belum lengkap (${WAJIB.length - belum.length}/${WAJIB.length} kolom terisi).\n\nBelum diisi: ${belum.map((w) => w.l).join(', ')}.\n\nTetap simpan sekarang dan lengkapi nanti?`
+    )) return;
     const bIdx = BULAN.indexOf(formData.bulan);
     const th = Number(formData.tahun) || now.getFullYear();
     const per = `${th}-${pad(bIdx + 1)}`;
@@ -325,6 +362,52 @@ export default function App() {
           </div>
         </div>
 
+        {/* Kelengkapan data */}
+        {!loading && kelengkapan.total > 0 && (
+          <div className={`mb-6 rounded-xl border p-4 ${kelengkapan.kurang ? 'bg-amber-50 border-amber-200' : 'bg-green-50 border-green-200'}`}>
+            <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between">
+              <div className="flex items-start gap-2">
+                {kelengkapan.kurang
+                  ? <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                  : <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />}
+                <div className="text-sm">
+                  {kelengkapan.kurang ? (
+                    <p className="text-amber-900">
+                      <strong>{kelengkapan.kurang.toLocaleString('id-ID')} dokumen belum lengkap</strong> di {filterTanggal ? fmt(filterTanggal) : `${BULAN[bulanIdx]} ${tahun}`}.
+                      {' '}Kolom kosong ditandai <span className="inline-block px-1.5 rounded bg-amber-100 border border-amber-300 text-amber-800 text-xs">Belum diisi</span>.
+                    </p>
+                  ) : (
+                    <p className="text-green-900"><strong>Semua data lengkap</strong> untuk {filterTanggal ? fmt(filterTanggal) : `${BULAN[bulanIdx]} ${tahun}`}.</p>
+                  )}
+                  {kelengkapan.kurang > 0 && (
+                    <p className="mt-1 text-xs text-amber-800">
+                      {Object.entries(kelengkapan.perKolom).sort((a, b) => b[1] - a[1])
+                        .map(([l, n]) => `${l}: ${n.toLocaleString('id-ID')}`).join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {kelengkapan.kurang > 0 && (
+                <button type="button" onClick={() => setHanyaKurang((v) => !v)}
+                  className={`shrink-0 px-3 py-1.5 text-sm font-medium rounded-md border ${hanyaKurang ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700' : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-100'}`}>
+                  {hanyaKurang ? 'Tampilkan semua' : `Tampilkan yang belum lengkap (${kelengkapan.kurang.toLocaleString('id-ID')})`}
+                </button>
+              )}
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="flex-1 h-2.5 rounded-full bg-white/80 border border-black/5 overflow-hidden"
+                role="progressbar" aria-valuenow={kelengkapan.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Kelengkapan data">
+                <div className={`h-full transition-all ${kelengkapan.pct === 100 ? 'bg-green-500' : kelengkapan.pct >= 90 ? 'bg-amber-500' : 'bg-red-500'}`}
+                  style={{ width: `${kelengkapan.pct}%` }} />
+              </div>
+              <span className="text-sm font-semibold tabular-nums text-slate-800 w-28 text-right">
+                {kelengkapan.pct.toLocaleString('id-ID')}% lengkap
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">{kelengkapan.lengkap.toLocaleString('id-ID')} dari {kelengkapan.total.toLocaleString('id-ID')} dokumen terisi lengkap</p>
+          </div>
+        )}
+
         {/* Tabel */}
         <div ref={tableRef} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-24">
           <div className="overflow-x-auto">
@@ -348,26 +431,27 @@ export default function App() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {pageRows.length > 0 ? pageRows.map((d) => (
-                  <tr key={d.id} className="hover:bg-blue-50 transition-colors group">
-                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggal)}</td>
+                {pageRows.length > 0 ? pageRows.map((d) => { const miss = kurangDari(d); return (
+                  <tr key={d.id} className={`transition-colors group ${miss.length ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-blue-50'}`}>
+                    <td className={`${td} whitespace-nowrap ${miss.length ? 'border-l-4 border-l-amber-400' : ''}`}
+                      title={miss.length ? `Belum diisi: ${miss.map((w) => w.l).join(', ')}` : undefined}>{fmt(d.tanggal)}</td>
                     <td className={`${td} text-center`}>{d.no || '-'}</td>
                     {showSubmit && <td className={`${td} whitespace-nowrap`}>{fmt(d.submitDok)}</td>}
-                    <td className={`${td} whitespace-nowrap`}>{fmt(d.dueDate)}</td>
-                    <td className={`${td} font-semibold text-blue-700 min-w-[7rem] max-w-[14rem] break-words`}>{d.noOrder || '-'}</td>
-                    <td className={`${td} text-slate-900 font-medium min-w-[10rem]`}>{d.namaPerusahaan || '-'}</td>
+                    <td className={`${td} whitespace-nowrap`}>{kosong(d.dueDate) ? <BelumDiisi /> : fmt(d.dueDate)}</td>
+                    <td className={`${td} font-semibold text-blue-700 min-w-[7rem] max-w-[14rem] break-words`}>{kosong(d.noOrder) ? <BelumDiisi /> : d.noOrder}</td>
+                    <td className={`${td} text-slate-900 font-medium min-w-[10rem]`}>{kosong(d.namaPerusahaan) ? <BelumDiisi /> : d.namaPerusahaan}</td>
                     <td className={td}>{d.namaTKA || '-'}</td>
-                    <td className={td}>{d.namaDokumen || '-'}</td>
-                    <td className={`${td} whitespace-nowrap`}>{d.pic || '-'}</td>
+                    <td className={td}>{kosong(d.namaDokumen) ? <BelumDiisi /> : d.namaDokumen}</td>
+                    <td className={`${td} whitespace-nowrap`}>{kosong(d.pic) ? <BelumDiisi /> : d.pic}</td>
                     <td className={`${td} min-w-[7rem] max-w-[14rem]`}>
-                      {d.remark
+                      {!kosong(d.remark)
                         ? <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium border ${remarkStyle(d.remark)}`}>{d.remark}</span>
-                        : '-'}
+                        : <BelumDiisi />}
                     </td>
-                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalPengecekan)}</td>
-                    <td className={`${td} whitespace-nowrap`}>{fmt(d.tanggalKirimEmail)}</td>
+                    <td className={`${td} whitespace-nowrap`}>{kosong(d.tanggalPengecekan) ? <BelumDiisi /> : fmt(d.tanggalPengecekan)}</td>
+                    <td className={`${td} whitespace-nowrap`}>{kosong(d.tanggalKirimEmail) ? <BelumDiisi /> : fmt(d.tanggalKirimEmail)}</td>
                     {showCatatan && <td className={`${td} italic`}>{d.catatan || ''}</td>}
-                    <td className="sticky right-0 z-[1] bg-white group-hover:bg-blue-50 px-2 py-2.5 text-center border-l border-slate-200 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                    <td className={`sticky right-0 z-[1] ${miss.length ? 'bg-amber-50 group-hover:bg-amber-100' : 'bg-white group-hover:bg-blue-50'} px-2 py-2.5 text-center border-l border-slate-200 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]`}>
                       <div className="flex justify-center gap-1">
                         <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
                           <Edit2 className="h-4 w-4" />
@@ -378,7 +462,7 @@ export default function App() {
                       </div>
                     </td>
                   </tr>
-                )) : (
+                ); }) : (
                   <tr>
                     <td colSpan={14} className="px-6 py-12 text-center text-slate-500">
                       <FileText className="mx-auto h-10 w-10 text-slate-300 mb-3" />
@@ -414,6 +498,7 @@ export default function App() {
                 </button>
               </div>
               <form onSubmit={handleSubmit} className="px-6 py-5 bg-slate-50 rounded-b-xl">
+                <FormProgress data={formData} />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} className="inp" /></Field>
                   <Field label="Bulan">
@@ -542,6 +627,33 @@ function Pager({ page, pageCount, total, onGo }) {
             className="w-16 h-9 px-2 border border-slate-300 rounded-md text-sm" />
         </form>
       </div>
+    </div>
+  );
+}
+
+function BelumDiisi() {
+  return <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 text-xs font-medium whitespace-nowrap">Belum diisi</span>;
+}
+
+function FormProgress({ data }) {
+  const belum = kurangDari(data);
+  const terisi = WAJIB.length - belum.length;
+  const pct = Math.round((terisi / WAJIB.length) * 100);
+  const done = belum.length === 0;
+  return (
+    <div className={`mb-5 rounded-lg border p-3 ${done ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'}`}>
+      <div className="flex items-center justify-between text-sm">
+        <span className={`flex items-center gap-1.5 font-medium ${done ? 'text-green-800' : 'text-amber-900'}`}>
+          {done ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+          {done ? 'Semua kolom wajib sudah terisi' : 'Kelengkapan data'}
+        </span>
+        <span className="tabular-nums font-semibold text-slate-800">{terisi}/{WAJIB.length} · {pct}%</span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-white border border-black/5 overflow-hidden"
+        role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Kelengkapan form">
+        <div className={`h-full transition-all duration-300 ${done ? 'bg-green-500' : pct >= 75 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${pct}%` }} />
+      </div>
+      {!done && <p className="mt-1.5 text-xs text-amber-800">Belum diisi: {belum.map((w) => w.l).join(', ')}</p>}
     </div>
   );
 }
