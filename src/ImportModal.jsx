@@ -4,11 +4,12 @@ import { doc, writeBatch, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { parseDocFinishExcel, BULAN } from './lib/parseExcel';
 import { buildSaran, mergeSaran } from './lib/saran';
+import { catat, jejak } from './lib/log';
 
 const COLLECTION = 'documents';
 const BATCH_SIZE = 450; // batas Firestore 500 operasi per batch
 
-export default function ImportModal({ open, onClose, onDone }) {
+export default function ImportModal({ open, onClose, onDone, user, profile }) {
   const [file, setFile] = useState(null);
   const [tahun, setTahun] = useState(new Date().getFullYear());
   const [parsing, setParsing] = useState(false);
@@ -48,7 +49,7 @@ export default function ImportModal({ open, onClose, onDone }) {
   const handleImport = async () => {
     if (!chosenRows.length) return;
     setError('');
-    const ops = chosenRows.map((r) => ({ type: 'set', id: r.id, data: r }));
+    const ops = chosenRows.map((r) => ({ type: 'set', id: r.id, data: { ...r, ...jejak(user, true) } }));
     // Hapus 21 data contoh lama (id "1"–"21") yang dulu dimasukkan otomatis
     for (let i = 1; i <= 21; i++) ops.push({ type: 'delete', id: String(i) });
 
@@ -71,6 +72,10 @@ export default function ImportModal({ open, onClose, onDone }) {
         const merged = mergeSaran(old.exists() ? old.data() : null, buildSaran(chosenRows));
         await setDoc(ref, merged);
       } catch (e) { console.error('Gagal memperbarui saran:', e); }
+      catat(user, profile, 'impor', {
+        jumlah: chosenRows.length,
+        ringkas: `${file?.name || 'Excel'} · ${Object.keys(selected).filter((b) => selected[b]).join(', ')}`,
+      });
       setFinished({ jumlah: chosenRows.length });
       onDone?.();
     } catch (e) {

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
-import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Settings as SettingsIcon, LogOut } from 'lucide-react';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
 import { BULAN } from './lib/parseExcel';
 import ImportModal from './ImportModal';
+import AuthGate from './auth/AuthGate';
+import SettingsModal from './auth/Settings';
 import Combobox from './Combobox';
 import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
+import { catat, jejak } from './lib/log';
 
 const COLLECTION = 'documents';
 const PAGE_SIZE = 100;
@@ -58,7 +60,12 @@ function remarkStyle(remark) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null);
+  return <AuthGate>{(ctx) => <DocFinish {...ctx} />}</AuthGate>;
+}
+
+function DocFinish({ user, profile, settings, logout }) {
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const isAdmin = profile?.role === 'admin';
   const [status, setStatus] = useState(isConfigured ? 'connecting' : 'not-configured');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -87,17 +94,6 @@ export default function App() {
 
   // Daftar saran untuk form input (meta/saran)
   const [saran, setSaran] = useState(null);
-
-  // 1. Login anonim ke Firebase
-  useEffect(() => {
-    if (!isConfigured) return;
-    signInAnonymously(auth).catch((error) => {
-      console.error('Auth error:', error);
-      setStatus('error');
-      setErrorMsg('Login ke Firebase gagal. Pastikan "Anonymous" sudah diaktifkan di Firebase Authentication.');
-    });
-    return onAuthStateChanged(auth, setUser);
-  }, []);
 
   // 2. Muat data satu bulan saja (hemat kuota baca Firebase)
   useEffect(() => {
@@ -281,8 +277,12 @@ export default function App() {
     const data = { ...rest, tahun: th, periode: per };
     Object.keys(data).forEach((k) => { if (typeof data[k] === 'string') data[k] = data[k].trim(); });
     if (!data.catatan) delete data.catatan;
+    Object.assign(data, jejak(user, !editingId));
     try {
       await setDoc(doc(db, COLLECTION, docId), data);
+      catat(user, profile, editingId ? 'ubah' : 'tambah', {
+        docId, ringkas: [data.noOrder, data.namaPerusahaan, data.namaTKA, data.namaDokumen].filter(Boolean).join(' · '),
+      });
       setAllDocs((all) => (all ? [...all.filter((x) => x.id !== docId), { ...data, id: docId }] : all));
       setIsModalOpen(false); setEditingId(null);
       // Tambahkan nilai baru ke daftar saran
@@ -300,7 +300,9 @@ export default function App() {
       if (per !== periode && !semua) { setTahun(th); setBulanIdx(bIdx); }
     } catch (error) {
       console.error('Error saving to Firebase:', error);
-      alert('Gagal menyimpan data: ' + error.message);
+      alert(error.code === 'permission-denied'
+        ? 'Data ditolak server: akses Anda tidak aktif atau isi data tidak sesuai format (mis. teks terlalu panjang).'
+        : 'Gagal menyimpan data: ' + error.message);
     }
   };
 
@@ -309,10 +311,13 @@ export default function App() {
     if (!window.confirm(`Hapus dokumen ${d.noOrder || ''} — ${d.namaTKA || d.namaPerusahaan || ''}? Data yang dihapus tidak bisa dikembalikan.`)) return;
     try {
       await deleteDoc(doc(db, COLLECTION, d.id));
+      catat(user, profile, 'hapus', {
+        docId: d.id, ringkas: [d.tanggal, d.noOrder, d.namaPerusahaan, d.namaTKA, d.namaDokumen].filter(Boolean).join(' · '),
+      });
       setAllDocs((all) => (all ? all.filter((x) => x.id !== d.id) : all));
     } catch (error) {
       console.error('Error deleting from Firebase:', error);
-      alert('Gagal menghapus data: ' + error.message);
+      alert(error.code === 'permission-denied' ? 'Hanya admin yang boleh menghapus data.' : 'Gagal menghapus data: ' + error.message);
     }
   };
 
@@ -339,7 +344,17 @@ export default function App() {
                 </span>
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setIsSettingsOpen(true)} title="Pengaturan"
+                className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md shadow-sm">
+                <SettingsIcon className="h-4 w-4" />
+                <span className="hidden sm:inline max-w-[10rem] truncate">{profile?.nama || user.email}</span>
+              </button>
+              <button type="button" onClick={() => logout()} title="Kunci / keluar" aria-label="Kunci aplikasi"
+                className="inline-flex items-center px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm rounded-md shadow-sm">
+                <LogOut className="h-4 w-4" />
+              </button>
+              {isAdmin && (
               <button
                 onClick={() => setIsImportOpen(true)}
                 disabled={!user}
@@ -347,6 +362,7 @@ export default function App() {
               >
                 <Upload className="h-4 w-4 mr-2" /> Impor Excel
               </button>
+              )}
               <button
                 onClick={openNew}
                 disabled={!user}
@@ -534,9 +550,9 @@ export default function App() {
                         <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
                           <Edit2 className="h-4 w-4" />
                         </button>
-                        <button onClick={() => handleDelete(d)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus data">
+                        {isAdmin && <button onClick={() => handleDelete(d)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus data">
                           <Trash2 className="h-4 w-4" />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -632,7 +648,8 @@ export default function App() {
         </div>
       )}
 
-      <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} onDone={loadSaran} />
+      <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} />
+      {isAdmin && <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} onDone={loadSaran} user={user} profile={profile} />}
     </div>
   );
 }

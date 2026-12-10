@@ -1,12 +1,117 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Hanya pengguna yang sudah login (termasuk login anonim dari aplikasi) yang bisa baca/tulis.
-    match /documents/{docId} {
-      allow read, write: if request.auth != null;
+
+    // ===== Siapa yang boleh masuk =====
+    // Login wajib email + password (login anonim ditolak)
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password';
     }
-    match /meta/{docId} {
-      allow read, write: if request.auth != null;
+    function userDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+    // Akun aktif = punya profil di /users dan aktif == true (diatur admin)
+    function aktif() {
+      return signedIn() && exists(userDoc()) && get(userDoc()).data.aktif == true;
+    }
+    function admin() {
+      return aktif() && get(userDoc()).data.role == 'admin';
+    }
+
+    // ===== Validasi isi data =====
+    function teks(d, f, maks) {
+      return !(f in d) || (d[f] is string && d[f].size() <= maks);
+    }
+    function dokumenValid(d) {
+      return d.keys().hasOnly([
+          'id', 'bulan', 'tahun', 'periode', 'tanggal', 'sumber', 'no', 'submitDok',
+          'dueDate', 'noOrder', 'namaPerusahaan', 'namaTKA', 'namaDokumen', 'pic', 'remark',
+          'tanggalPengecekan', 'tanggalKirimEmail', 'catatan',
+          'dibuatOleh', 'dibuatPada', 'diubahOleh', 'diubahPada'])
+        && d.periode is string && d.periode.matches('^[0-9]{4}-[0-9]{2}$')
+        && d.tahun is int && d.tahun >= 2000 && d.tahun <= 2100
+        && teks(d, 'bulan', 20) && teks(d, 'tanggal', 20) && teks(d, 'id', 100)
+        && teks(d, 'sumber', 100) && teks(d, 'no', 20) && teks(d, 'submitDok', 100)
+        && teks(d, 'dueDate', 100) && teks(d, 'noOrder', 1000)
+        && teks(d, 'namaPerusahaan', 300) && teks(d, 'namaTKA', 1000)
+        && teks(d, 'namaDokumen', 1000) && teks(d, 'pic', 200) && teks(d, 'remark', 2000)
+        && teks(d, 'tanggalPengecekan', 100) && teks(d, 'tanggalKirimEmail', 100)
+        && teks(d, 'catatan', 2000)
+        // Jejak perubahan wajib: siapa dan kapan (waktu dari server, tidak bisa dipalsukan)
+        && d.diubahOleh == request.auth.uid
+        && d.diubahPada == request.time;
+    }
+
+    // ===== Data dokumen harian =====
+    match /documents/{docId} {
+      allow read: if aktif();
+      allow create, update: if aktif() && dokumenValid(request.resource.data);
+      // Menghapus data hanya admin
+      allow delete: if admin();
+    }
+
+    // Daftar saran form input
+    match /meta/saran {
+      allow read: if aktif();
+      allow write: if aktif() && request.resource.data.keys().hasOnly(
+        ['namaPerusahaan', 'namaTKA', 'namaDokumen', 'pic', 'remark', 'pasangan']);
+    }
+    match /meta/seeded {
+      allow read: if aktif();
+      allow write: if admin();
+    }
+
+    // Pengaturan keamanan: dibaca semua pengguna aktif, diubah hanya admin
+    match /meta/settings {
+      allow read: if aktif();
+      allow write: if admin()
+        && request.resource.data.keys().hasOnly(['autoLockMenit'])
+        && request.resource.data.autoLockMenit is int
+        && request.resource.data.autoLockMenit >= 1
+        && request.resource.data.autoLockMenit <= 480;
+    }
+
+    // Penanda admin pertama: hanya bisa dibuat SEKALI, oleh dirinya sendiri
+    match /meta/setup {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Profil pengguna
+    match /users/{uid} {
+      allow read: if (signedIn() && uid == request.auth.uid) || admin();
+      // Admin membuat/mengubah akun; admin pertama boleh membuat profilnya sendiri
+      allow create: if admin()
+        || (signedIn() && uid == request.auth.uid
+            && request.resource.data.role == 'admin'
+            && request.resource.data.aktif == true
+            && get(/databases/$(database)/documents/meta/setup).data.adminUid == request.auth.uid);
+      // Admin tidak bisa menonaktifkan atau menurunkan dirinya sendiri (mencegah terkunci tanpa admin)
+      allow update: if admin()
+        && request.resource.data.role in ['admin', 'staf']
+        && (uid != request.auth.uid
+            || (request.resource.data.role == 'admin' && request.resource.data.aktif == true));
+      allow delete: if admin() && uid != request.auth.uid;
+    }
+
+    // Log aktivitas: hanya bisa DITAMBAH, tidak bisa diubah atau dihapus siapa pun
+    match /log/{logId} {
+      allow read: if admin();
+      allow create: if aktif()
+        && request.resource.data.keys().hasOnly(['aksi', 'docId', 'ringkas', 'jumlah', 'oleh', 'nama', 'waktu'])
+        && request.resource.data.aksi in ['tambah', 'ubah', 'hapus', 'impor', 'masuk', 'pengguna', 'pengaturan']
+        && request.resource.data.oleh == request.auth.uid
+        && request.resource.data.waktu == request.time
+        && (!('ringkas' in request.resource.data) || request.resource.data.ringkas.size() <= 300);
+      allow update, delete: if false;
+    }
+
+    // Semua koleksi lain tertutup
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -94,11 +94,48 @@ Aturan pembacaan file:
 - **20.000 tulis per hari** — impor seluruh file (±15.000 baris) memakai hampir semuanya. Impor penuh cukup sekali; untuk update harian, impor bulan berjalan saja.
 - **50.000 baca per hari** — aplikasi hanya memuat satu bulan (±1.000–2.000 baris) per tampilan untuk menghemat kuota. Jika tim besar dan sering membuka aplikasi, aktifkan paket **Blaze** (bayar sesuai pemakaian; untuk skala ini biasanya hanya beberapa ribu rupiah per bulan).
 
+## Keamanan
+
+Lapisan yang sudah ada di aplikasi:
+
+| Lapisan | Keterangan |
+|---|---|
+| Login per orang | Email + password (Firebase Authentication). Login anonim ditolak. |
+| Peran | **Admin**: atur pengguna, keamanan, impor Excel, hapus data. **Staf**: lihat, tambah, ubah data. |
+| Firestore Rules | Dijaga di server: tanpa akun aktif data tidak bisa dibaca. Kolom asing dan teks terlalu panjang ditolak. Hapus data hanya admin. |
+| Jejak perubahan | Setiap data menyimpan `diubahOleh`/`diubahPada` (waktu dari server, tidak bisa dipalsukan). |
+| Log aktivitas | Masuk, tambah, ubah, hapus, impor, perubahan pengguna & pengaturan tercatat di koleksi `log`. Hanya bisa ditambah, tidak bisa diubah/dihapus siapa pun. |
+| Kunci otomatis | Keluar sendiri setelah tidak ada aktivitas (diatur admin, bawaan 30 menit). |
+| Password kuat | Minimal 10 karakter, huruf besar, huruf kecil, angka, simbol. |
+| Content Security Policy | Browser hanya boleh memuat skrip dari aplikasi ini dan layanan Google/Firebase. |
+| App Check (opsional) | Hanya aplikasi ini yang boleh memakai Firebase, bukan skrip/bot dari luar. |
+
+### Pengaturan wajib di Firebase Console
+1. **Authentication → Sign-in method**: Email/Password **aktif**, Anonymous **nonaktif**.
+2. **Authentication → Settings → Password policy**: aktifkan, minimal 10 karakter, wajib huruf besar/kecil/angka/simbol, mode *Require*.
+3. **Authentication → Settings → User actions**: pastikan **Email enumeration protection** aktif.
+4. **Authentication → Settings → Authorized domains**: hanya `localhost`, domain Firebase bawaan, dan `heinsyen-git.github.io` (plus domain sendiri jika ada).
+5. **Firestore → Rules**: tempel isi `firestore.rules`, lalu Publish.
+
+### Batasi API key (Google Cloud Console)
+APIs & Services → Credentials → pilih *Browser key* → **Application restrictions: Websites** → tambahkan
+`https://heinsyen-git.github.io/*` (dan `http://localhost:5173/*` untuk uji lokal).
+
+### App Check (opsional, disarankan)
+1. Buat site key **reCAPTCHA v3** untuk domain `heinsyen-git.github.io`.
+2. Firebase → App Check → daftarkan aplikasi web dengan provider reCAPTCHA v3 dan *secret key*-nya.
+3. GitHub → Settings → Secrets → tambah `VITE_RECAPTCHA_SITE_KEY` berisi *site key*, lalu deploy ulang.
+4. Pantau metrik App Check beberapa hari, lalu klik **Enforce** untuk **Cloud Firestore**.
+
+### Kebiasaan aman
+- Jangan pernah meng-upload file Excel berisi data klien/TKA ke repository (repository ini publik).
+- Sampaikan password awal pengguna baru secara langsung, bukan lewat grup chat.
+- Nonaktifkan akun karyawan yang keluar pada hari yang sama.
+- Periksa **Pengaturan → Log aktivitas** secara berkala.
+
 ## Catatan keamanan
 
-Aplikasi memakai login **anonim**, jadi **siapa pun yang tahu link-nya bisa melihat dan mengubah data**.
-Jangan sebar link ke luar tim. Jika nanti perlu login per pengguna (email & password),
-aktifkan metode *Email/Password* di Firebase Authentication dan tambahkan halaman login di aplikasi.
+Lihat bagian **Keamanan** di atas.
 
 ## Struktur data
 
