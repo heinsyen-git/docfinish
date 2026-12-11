@@ -51,6 +51,32 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
+    // ===== Daily Order Proses Report =====
+    function orderValid(d) {
+      return d.keys().hasOnly([
+          'tglOrder', 'perusahaan', 'customer', 'noOrder', 'tglQuotation', 'dpInv', 'dpPay',
+          'jenisProses', 'tempat', 'pic', 'tglCashVoucher', 'tglMasuk', 'tglSelesai',
+          'pnbpInv', 'pnbpPay', 'dpkkInv', 'dpkkPay', 'pelunasanInv', 'pelunasanPay',
+          'tglKirimDocFinish', 'status', 'remark', 'periode',
+          'dibuatOleh', 'dibuatPada', 'diubahOleh', 'diubahPada'])
+        && d.status in ['Blm Proses', 'Pending', 'Finish']
+        && d.periode is string && d.periode.matches('^[0-9]{4}-[0-9]{2}$')
+        && d.noOrder is string && d.noOrder.size() > 0 && d.noOrder.size() <= 200
+        && teks(d, 'perusahaan', 300) && teks(d, 'customer', 1000) && teks(d, 'jenisProses', 300)
+        && teks(d, 'tempat', 300) && teks(d, 'pic', 200) && teks(d, 'remark', 2000)
+        && teks(d, 'tglOrder', 40) && teks(d, 'tglQuotation', 40) && teks(d, 'dpInv', 40) && teks(d, 'dpPay', 40)
+        && teks(d, 'tglCashVoucher', 40) && teks(d, 'tglMasuk', 40) && teks(d, 'tglSelesai', 40)
+        && teks(d, 'pnbpInv', 100) && teks(d, 'pnbpPay', 40) && teks(d, 'dpkkInv', 100) && teks(d, 'dpkkPay', 40)
+        && teks(d, 'pelunasanInv', 40) && teks(d, 'pelunasanPay', 40) && teks(d, 'tglKirimDocFinish', 40)
+        && d.diubahOleh == request.auth.uid
+        && d.diubahPada == request.time;
+    }
+    match /orders/{orderId} {
+      allow read: if aktif();
+      allow create, update: if aktif() && orderValid(request.resource.data);
+      allow delete: if admin();
+    }
+
     // Daftar saran form input
     match /meta/saran {
       allow read: if aktif();

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Settings as SettingsIcon, LogOut } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Settings as SettingsIcon, LogOut, ClipboardList } from 'lucide-react';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
 import { BULAN } from './lib/parseExcel';
@@ -9,12 +9,12 @@ import SettingsModal from './auth/Settings';
 import Combobox from './Combobox';
 import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
 import { catat, jejak } from './lib/log';
+import { Field, Pager, DateOrText, pad, todayISO, fmt } from './ui/shared';
+import OrderReport from './orders/OrderReport';
 
 const COLLECTION = 'documents';
 const PAGE_SIZE = 100;
-const MON_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const pad = (n, w = 2) => String(n).padStart(w, '0');
 
 // Kolom yang wajib terisi agar satu baris dianggap "lengkap".
 // Nama TKA tidak wajib karena sebagian dokumen memang milik perusahaan (tanpa TKA).
@@ -30,16 +30,6 @@ const WAJIB = [
 ];
 const kosong = (v) => { const t = String(v ?? '').trim(); return !t || t === '-' || t === '—'; };
 const kurangDari = (d) => WAJIB.filter((w) => kosong(d[w.f]));
-const todayISO = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-// Tampilkan tanggal ISO sebagai 02-Nov-26 (seperti di Excel); teks lain apa adanya
-const fmt = (v) => {
-  if (!v) return '-';
-  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
-  return m ? `${m[3]}-${MON_ABBR[+m[2] - 1]}-${m[1].slice(2)}` : v;
-};
 
 const emptyForm = () => {
   const now = new Date();
@@ -60,11 +50,55 @@ function remarkStyle(remark) {
 }
 
 export default function App() {
-  return <AuthGate>{(ctx) => <DocFinish {...ctx} />}</AuthGate>;
+  return <AuthGate>{(ctx) => <Shell {...ctx} />}</AuthGate>;
 }
 
-function DocFinish({ user, profile, settings, logout }) {
+const MODUL = [
+  { id: 'docfinish', label: 'Dokumen Jadi Harian', icon: FileText },
+  { id: 'order', label: 'Daily Order Proses', icon: ClipboardList },
+];
+
+// Kerangka aplikasi: pindah modul, pengaturan, dan kunci
+function Shell(ctx) {
+  const { user, profile, settings, logout } = ctx;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [modul, setModul] = useState(() => {
+    try { return localStorage.getItem('woori:modul') || 'docfinish'; } catch { return 'docfinish'; }
+  });
+  const pilih = (m) => { setModul(m); try { localStorage.setItem('woori:modul', m); } catch { /* abaikan */ } };
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <nav className="bg-slate-900 text-slate-200">
+        <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+          <span className="text-sm font-semibold text-white mr-2">Woori · Doc. Finish</span>
+          <div className="flex flex-wrap gap-1 flex-1" role="tablist" aria-label="Modul">
+            {MODUL.map((m) => (
+              <button key={m.id} type="button" role="tab" aria-selected={modul === m.id} onClick={() => pilih(m.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm ${modul === m.id ? 'bg-white text-slate-900 font-medium' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
+                <m.icon className="h-4 w-4" /> {m.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => setIsSettingsOpen(true)} title="Pengaturan"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm text-slate-200 hover:bg-slate-800">
+              <SettingsIcon className="h-4 w-4" />
+              <span className="hidden sm:inline max-w-[10rem] truncate">{profile?.nama || user.email}</span>
+            </button>
+            <button type="button" onClick={() => logout()} title="Kunci / keluar" aria-label="Kunci aplikasi"
+              className="inline-flex items-center px-2.5 py-1.5 rounded-md text-slate-200 hover:bg-slate-800">
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </nav>
+      {modul === 'order' ? <OrderReport {...ctx} /> : <DocFinish {...ctx} />}
+      <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} />
+    </div>
+  );
+}
+
+function DocFinish({ user, profile }) {
   const isAdmin = profile?.role === 'admin';
   const [status, setStatus] = useState(isConfigured ? 'connecting' : 'not-configured');
   const [errorMsg, setErrorMsg] = useState('');
@@ -345,15 +379,6 @@ function DocFinish({ user, profile, settings, logout }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setIsSettingsOpen(true)} title="Pengaturan"
-                className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md shadow-sm">
-                <SettingsIcon className="h-4 w-4" />
-                <span className="hidden sm:inline max-w-[10rem] truncate">{profile?.nama || user.email}</span>
-              </button>
-              <button type="button" onClick={() => logout()} title="Kunci / keluar" aria-label="Kunci aplikasi"
-                className="inline-flex items-center px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm rounded-md shadow-sm">
-                <LogOut className="h-4 w-4" />
-              </button>
               {isAdmin && (
               <button
                 onClick={() => setIsImportOpen(true)}
@@ -648,80 +673,7 @@ function DocFinish({ user, profile, settings, logout }) {
         </div>
       )}
 
-      <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} />
       {isAdmin && <ImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} onDone={loadSaran} user={user} profile={profile} />}
-    </div>
-  );
-}
-
-function Field({ label, children, span, extra }) {
-  return (
-    <div className={span ? 'md:col-span-2' : ''}>
-      <label className="flex flex-wrap justify-between items-center gap-x-2 text-sm font-medium text-slate-700 mb-1">{label}{extra}</label>
-      {children}
-    </div>
-  );
-}
-
-// Nomor halaman yang ditampilkan: 1 … 4 5 [6] 7 8 … 12
-function pageList(page, count) {
-  const set = new Set([0, count - 1]);
-  for (let i = page - 2; i <= page + 2; i++) if (i >= 0 && i < count) set.add(i);
-  const sorted = [...set].sort((a, b) => a - b);
-  const out = [];
-  sorted.forEach((n, i) => {
-    if (i > 0 && n - sorted[i - 1] > 1) out.push(n - sorted[i - 1] === 2 ? n - 1 : `gap${n}`);
-    out.push(n);
-  });
-  return out;
-}
-
-function Pager({ page, pageCount, total, onGo }) {
-  const [jump, setJump] = useState('');
-  const from = page * PAGE_SIZE + 1;
-  const to = Math.min(total, (page + 1) * PAGE_SIZE);
-  const btn = 'inline-flex items-center justify-center h-9 min-w-[2.25rem] px-2 border rounded-md text-sm disabled:opacity-40 disabled:cursor-not-allowed';
-  const idle = 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
-  const submitJump = (e) => {
-    e.preventDefault();
-    const n = parseInt(jump, 10);
-    if (n >= 1 && n <= pageCount) onGo(n - 1);
-    setJump('');
-  };
-  return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 text-sm text-slate-600">
-      <span>
-        Menampilkan <strong className="text-slate-800">{from.toLocaleString('id-ID')}–{to.toLocaleString('id-ID')}</strong> dari{' '}
-        <strong className="text-slate-800">{total.toLocaleString('id-ID')}</strong> · Halaman {page + 1} dari {pageCount}
-      </span>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => onGo(0)} disabled={page === 0} className={`${btn} ${idle}`} title="Halaman awal">
-          <ChevronsLeft className="h-4 w-4 mr-1" /> Awal
-        </button>
-        <button type="button" onClick={() => onGo(page - 1)} disabled={page === 0} className={`${btn} ${idle}`} title="Sebelumnya" aria-label="Halaman sebelumnya">
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        {pageList(page, pageCount).map((n) => (typeof n === 'string' ? (
-          <span key={n} className="px-1 text-slate-400">…</span>
-        ) : (
-          <button key={n} type="button" onClick={() => onGo(n)} aria-current={n === page ? 'page' : undefined}
-            className={`${btn} ${n === page ? 'border-blue-600 bg-blue-600 text-white font-semibold' : idle}`}>
-            {n + 1}
-          </button>
-        )))}
-        <button type="button" onClick={() => onGo(page + 1)} disabled={page >= pageCount - 1} className={`${btn} ${idle}`} title="Berikutnya" aria-label="Halaman berikutnya">
-          <ChevronRight className="h-4 w-4" />
-        </button>
-        <button type="button" onClick={() => onGo(pageCount - 1)} disabled={page >= pageCount - 1} className={`${btn} ${idle}`} title="Halaman terakhir">
-          Akhir <ChevronsRight className="h-4 w-4 ml-1" />
-        </button>
-        <form onSubmit={submitJump} className="flex items-center gap-1 ml-2">
-          <span className="text-slate-500">Ke</span>
-          <input type="number" min={1} max={pageCount} value={jump} onChange={(e) => setJump(e.target.value)}
-            placeholder={String(page + 1)} aria-label="Lompat ke halaman"
-            className="w-16 h-9 px-2 border border-slate-300 rounded-md text-sm" />
-        </form>
-      </div>
     </div>
   );
 }
@@ -753,42 +705,3 @@ function FormProgress({ data }) {
   );
 }
 
-// Kolom tanggal dengan kalender (sama seperti "Tanggal (hari laporan)").
-// Jika isinya teks (mis. "Tidak Di Email" atau data lama dari Excel), ditampilkan sebagai label
-// dengan tombol × untuk kembali memilih tanggal.
-function DateOrText({ name, value, onChange, required, quick = [] }) {
-  const v = String(value || '');
-  const isText = v !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(v);
-  const field = isText ? (
-    <div className="flex items-center gap-2 w-full h-[38px] px-3 border border-slate-300 rounded-lg bg-slate-100 text-sm">
-      <span className="flex-1 truncate text-slate-800" title={v}>{v}</span>
-      <button type="button" onClick={() => onChange('')} title="Ganti dengan tanggal" aria-label="Ganti dengan tanggal"
-        className="text-slate-400 hover:text-red-600 shrink-0"><X className="h-4 w-4" /></button>
-      <input type="hidden" name={name} value={v} />
-    </div>
-  ) : (
-    <input type="date" name={name} required={required} value={v} onChange={(e) => onChange(e.target.value)}
-      onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* kalender lewat ikon */ } }}
-      className="inp h-[38px] cursor-pointer" />
-  );
-  return (
-    <div>
-      {field}
-      {quick.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {quick.map((q) => {
-            const on = v === q.value;
-            return (
-              <button key={q.label} type="button" onClick={() => onChange(q.value)} aria-pressed={on}
-                className={`px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${on
-                  ? 'bg-blue-600 border-blue-600 text-white'
-                  : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700'}`}>
-                {q.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}

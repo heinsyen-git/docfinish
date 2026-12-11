@@ -94,6 +94,23 @@ Aturan pembacaan file:
 - **20.000 tulis per hari** — impor seluruh file (±15.000 baris) memakai hampir semuanya. Impor penuh cukup sekali; untuk update harian, impor bulan berjalan saja.
 - **50.000 baca per hari** — aplikasi hanya memuat satu bulan (±1.000–2.000 baris) per tampilan untuk menghemat kuota. Jika tim besar dan sering membuka aplikasi, aktifkan paket **Blaze** (bayar sesuai pemakaian; untuk skala ini biasanya hanya beberapa ribu rupiah per bulan).
 
+## Modul Daily Order Proses Report
+
+Pindah modul lewat menu gelap di paling atas (Dokumen Jadi Harian / Daily Order Proses).
+
+- **Alur 11 tahap** sesuai template Excel: Order masuk (ITAS) → Quotation → DP Invoice (Accounting) → Jenis proses & PIC (ITAS) →
+  Cash Voucher (Accounting) → Berkas masuk → PNBP → DPKK → Proses selesai (ITAS) → Pelunasan (Accounting) → Kirim Doc Finish.
+- Setiap order menampilkan **kemajuan**, **tahap yang sedang ditunggu**, dan **umur order** (merah jika lebih dari 30 hari).
+- Tampilan **Sedang berjalan** (Blm Proses + Pending), **Per bulan** (Tgl Order), atau **Semua**.
+- Kartu ringkasan dan tombol "Menunggu tahap" bisa diklik untuk menyaring, mis. semua order yang menunggu Accounting.
+- Tahap DP, Cash Voucher, PNBP, DPKK, dan Pelunasan boleh diisi **"Tidak perlu"**.
+- Saran isian perusahaan, customer (TKA), dan PIC diambil dari data Doc. Finish.
+- Saat membuka order, terlihat **dokumen jadi terkait** di Doc. Finish dengan No. Order yang sama.
+- **Unduh Excel**: hasil filter diekspor dengan format template (warna tim, dropdown status).
+- **Impor Excel** (admin): template Daily Order Proses Report, data mulai baris 6. Baris contoh ORD-001 dilewati;
+  No. Order yang sama diperbarui, tidak digandakan.
+- Satu No. Order = satu order. Menghapus order hanya admin.
+
 ## Keamanan
 
 Lapisan yang sudah ada di aplikasi:
