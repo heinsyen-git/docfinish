@@ -10,8 +10,46 @@ import OrderForm from './OrderForm';
 import { bacaOrderExcel, unduhOrderExcel } from './excel';
 import {
   KOLOM, STATUS, TAHAP, TIM, PENANGGUNG, TIDAK_PERLU, progres, emptyOrder, orderId, periodeDari,
-  JENIS_PROSES_AWAL, TEMPAT_AWAL,
+  JENIS_PROSES_AWAL, TEMPAT_AWAL, DIVISI, KOLOM_IDENTITAS, divisiUser, bolehIsi, bolehBuatOrder, pemilikKolom,
 } from './schema';
+
+// Kolom tabel, urutan & warna sama dengan template Excel
+const KOL = [
+  { f: 'tglOrder', l: 'Tgl Order', g: 'ITAS TEAM', gc: '1F4E79', c: '2E75B6' },
+  { f: 'perusahaan', l: 'Company / Sponsor', g: 'ITAS TEAM', gc: '1F4E79', c: '2E75B6', cls: 'font-medium text-slate-900 min-w-[12rem]' },
+  { f: 'customer', l: 'Customer', g: 'ITAS TEAM', gc: '1F4E79', c: '2E75B6', cls: 'min-w-[9rem]' },
+  { f: 'noOrder', l: 'No. Order', g: 'ITAS TEAM', gc: '1F4E79', c: '2E75B6', cls: 'font-semibold text-blue-700 whitespace-nowrap' },
+  { f: 'tglQuotation', l: 'Tgl Quotation', g: 'ACCOUNTING', gc: 'C55A11', c: 'ED7D31' },
+  { f: 'dpInv', l: 'DP Tgl INV', g: 'ACCOUNTING', gc: 'C55A11', c: 'C55A11' },
+  { f: 'dpPay', l: 'DP Tgl Payment', g: 'ACCOUNTING', gc: 'C55A11', c: 'C55A11' },
+  { f: 'jenisProses', l: 'Jenis Proses', g: 'ITAS TEAM ', gc: '1F4E79', c: '2E75B6', cls: 'min-w-[8rem]' },
+  { f: 'tempat', l: 'Tempat', g: 'ITAS TEAM ', gc: '1F4E79', c: '2E75B6', cls: '' },
+  { f: 'pic', l: 'PIC', g: 'ITAS TEAM ', gc: '1F4E79', c: '2E75B6', cls: 'whitespace-nowrap' },
+  { f: 'tglCashVoucher', l: 'Tgl Cash Voucher', g: 'ACC ', gc: 'C55A11', c: 'ED7D31' },
+  { f: 'tglMasuk', l: 'Tgl Masuk', g: 'ITAS TEAM  ', gc: '1F4E79', c: '2E75B6' },
+  { f: 'tglSelesai', l: 'Tgl Selesai', g: 'ITAS TEAM  ', gc: '1F4E79', c: '2E75B6' },
+  { f: 'pnbpInv', l: 'INV / Kode Billing', g: 'PNBP', gc: '0E7C7B', c: '0E7C7B' },
+  { f: 'pnbpPay', l: 'Tgl Payment', g: 'PNBP', gc: '0E7C7B', c: '0E7C7B' },
+  { f: 'dpkkInv', l: 'INV / Kode Billing', g: 'DPKK', gc: '5B3F8C', c: '5B3F8C' },
+  { f: 'dpkkPay', l: 'Tgl Payment', g: 'DPKK', gc: '5B3F8C', c: '5B3F8C' },
+  { f: 'pelunasanInv', l: 'Tgl INV', g: 'PELUNASAN', gc: 'C55A11', c: 'C55A11' },
+  { f: 'pelunasanPay', l: 'Tgl Payment', g: 'PELUNASAN', gc: 'C55A11', c: 'C55A11' },
+  { f: 'tglKirimDocFinish', l: 'Tgl Kirim Doc Finish', g: 'PENYELESAIAN', gc: '7F7F7F', c: 'C00000' },
+  { f: 'status', l: 'Status', g: 'PENYELESAIAN', gc: '7F7F7F', c: 'C00000' },
+  { f: 'remark', l: 'Remark', g: 'PENYELESAIAN', gc: '7F7F7F', c: '548235', cls: 'min-w-[12rem] max-w-[20rem] break-words' },
+];
+const TEKS = new Set(['perusahaan', 'customer', 'noOrder', 'jenisProses', 'tempat', 'pic', 'remark', 'status']);
+// Kolom yang tampil untuk tiap tampilan bagian (identitas order selalu tampil)
+const kolomBagian = (b) => KOL.filter((k) => b === 'semua' || KOLOM_IDENTITAS.includes(k.f)
+  || pemilikKolom(k.f) === b || pemilikKolom(k.f) === 'bersama');
+function grupHeader(cols) {
+  const out = [];
+  cols.forEach((k) => {
+    const last = out[out.length - 1];
+    if (last && last.g === k.g) last.n++; else out.push({ g: k.g, gc: k.gc, n: 1 });
+  });
+  return out;
+}
 
 const COLL = 'orders';
 const PAGE = 50;
@@ -37,6 +75,10 @@ function bersihkan(o) {
 
 export default function OrderReport({ user, profile }) {
   const isAdmin = profile?.role === 'admin';
+  const divisi = divisiUser(profile);
+  const [bagian, setBagian] = useState(divisi); // semua | itas | acc
+  useEffect(() => { setBagian(divisi); }, [divisi]);
+  const cols = useMemo(() => kolomBagian(bagian), [bagian]);
   const now = new Date();
   const [mode, setMode] = useState('jalan'); // jalan | bulan | semua
   const [bulanIdx, setBulanIdx] = useState(now.getMonth());
@@ -131,7 +173,11 @@ export default function OrderReport({ user, profile }) {
   // Simpan / hapus
   const simpan = async (o) => {
     const editing = !!form?.editing;
-    const data = bersihkan(o);
+    // Kolom milik divisi lain tidak boleh berubah dari form ini
+    const asal = editing ? form.initial : emptyOrder();
+    const src = { ...o };
+    KOLOM.forEach((k) => { if (!bolehIsi(divisi, k.f)) src[k.f] = asal[k.f] ?? ''; });
+    const data = bersihkan(src);
     const id = editing ? form.initial.id : orderId(data.noOrder);
     if (!id) throw new Error('No. Order wajib diisi.');
     if (!editing) {
@@ -143,7 +189,8 @@ export default function OrderReport({ user, profile }) {
     try {
       await setDoc(doc(db, COLL, id), { ...data, ...lama, ...jejak(user, !editing) });
     } catch (e) {
-      throw new Error(e.code === 'permission-denied' ? 'Ditolak server: akses tidak aktif atau isi terlalu panjang.' : e.message);
+      throw new Error(e.code === 'permission-denied'
+        ? 'Ditolak server: Anda hanya boleh mengisi kolom bagian divisi Anda, atau akses tidak aktif.' : e.message);
     }
     catat(user, profile, editing ? 'ubah' : 'tambah', { docId: id, ringkas: `Order ${data.noOrder} · ${data.perusahaan} · ${data.status}` });
     setForm(null);
@@ -181,10 +228,12 @@ export default function OrderReport({ user, profile }) {
                 <Upload className="h-4 w-4 mr-2" /> Impor Excel
               </button>
             )}
+            {bolehBuatOrder(divisi) && (
             <button type="button" onClick={() => setForm({ initial: emptyOrder(todayISO()), editing: false })}
               className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md">
               <Plus className="h-5 w-5 mr-1.5" /> Input order baru
             </button>
+            )}
           </div>
         </div>
       </header>
@@ -215,6 +264,23 @@ export default function OrderReport({ user, profile }) {
 
         {/* Toolbar */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-slate-500">Bagian:</span>
+            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Bagian">
+              {[['semua', 'Semua kolom', ''], ['itas', 'ITAS Team', 'bg-[#1F4E79]'], ['acc', 'Accounting', 'bg-[#C55A11]']].map(([id, l, dot]) => (
+                <button key={id} type="button" onClick={() => { setBagian(id); setFTim(id === 'semua' ? '' : fTim); }} aria-pressed={bagian === id}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md ${bagian === id ? 'bg-white shadow-sm text-slate-900 border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}>
+                  {dot && <span className={`h-2.5 w-2.5 rounded-sm ${dot}`} />}{l}{id === divisi && id !== 'semua' && <span className="text-[10px] text-blue-700">(Anda)</span>}
+                </button>
+              ))}
+            </div>
+            {bagian !== 'semua' && (
+              <button type="button" onClick={() => setFTim(fTim === bagian ? '' : bagian)} aria-pressed={fTim === bagian}
+                className={`px-3 py-1.5 text-sm rounded-md border ${fTim === bagian ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+                Hanya yang menunggu {DIVISI[bagian]} ({(bagian === 'itas' ? ringkas.itas : ringkas.acc).toLocaleString('id-ID')})
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-500">Tampilkan:</span>
             <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Cakupan data">
@@ -267,34 +333,21 @@ export default function OrderReport({ user, profile }) {
               <thead>
                 <tr className="text-white text-[11px] font-semibold text-center">
                   <th className="bg-slate-700 px-2 py-1 border-r border-white/30" rowSpan={2}>Kemajuan</th>
-                  <th colSpan={4} className="bg-[#1F4E79] px-2 py-1 border-r border-white/30">ITAS TEAM</th>
-                  <th colSpan={3} className="bg-[#C55A11] px-2 py-1 border-r border-white/30">ACCOUNTING</th>
-                  <th colSpan={3} className="bg-[#1F4E79] px-2 py-1 border-r border-white/30">ITAS TEAM</th>
-                  <th colSpan={1} className="bg-[#C55A11] px-2 py-1 border-r border-white/30">ACC</th>
-                  <th colSpan={2} className="bg-[#1F4E79] px-2 py-1 border-r border-white/30">ITAS TEAM</th>
-                  <th colSpan={2} className="bg-[#0E7C7B] px-2 py-1 border-r border-white/30">PNBP</th>
-                  <th colSpan={2} className="bg-[#5B3F8C] px-2 py-1 border-r border-white/30">DPKK</th>
-                  <th colSpan={2} className="bg-[#C55A11] px-2 py-1 border-r border-white/30">PELUNASAN</th>
-                  <th colSpan={3} className="bg-[#7F7F7F] px-2 py-1 border-r border-white/30">PENYELESAIAN</th>
+                  {grupHeader(cols).map((g, i) => (
+                    <th key={i} colSpan={g.n} className="px-2 py-1 border-r border-white/30" style={{ background: `#${g.gc}` }}>{g.g.trim()}</th>
+                  ))}
                   <th className="bg-slate-700 px-2 py-1 sticky right-0" rowSpan={2}>Aksi</th>
                 </tr>
                 <tr className="text-white">
-                  {[['Tgl Order', '2E75B6'], ['Company / Sponsor', '2E75B6'], ['Customer', '2E75B6'], ['No. Order', '2E75B6'],
-                    ['Tgl Quotation', 'ED7D31'], ['DP Tgl INV', 'C55A11'], ['DP Tgl Payment', 'C55A11'],
-                    ['Jenis Proses', '2E75B6'], ['Tempat', '2E75B6'], ['PIC', '2E75B6'], ['Tgl Cash Voucher', 'ED7D31'],
-                    ['Tgl Masuk', '2E75B6'], ['Tgl Selesai', '2E75B6'], ['INV / Kode Billing', '0E7C7B'], ['Tgl Payment', '0E7C7B'],
-                    ['INV / Kode Billing', '5B3F8C'], ['Tgl Payment', '5B3F8C'], ['Tgl INV', 'C55A11'], ['Tgl Payment', 'C55A11'],
-                    ['Tgl Kirim Doc Finish', 'C00000'], ['Status', 'C00000'], ['Remark', '548235']].map(([l, c], i) => (
-                    <th key={i} className={th} style={{ background: `#${c}` }}>{l}</th>
-                  ))}
+                  {cols.map((k) => <th key={k.f} className={th} style={{ background: `#${k.c}` }}>{k.l}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {orders === null && (
-                  <tr><td colSpan={24} className="p-10 text-center text-slate-500"><Loader2 className="h-5 w-5 animate-spin inline mr-2" />Memuat order…</td></tr>
+                  <tr><td colSpan={cols.length + 2} className="p-10 text-center text-slate-500"><Loader2 className="h-5 w-5 animate-spin inline mr-2" />Memuat order…</td></tr>
                 )}
                 {orders && rows.length === 0 && (
-                  <tr><td colSpan={24} className="p-10 text-center text-slate-500">
+                  <tr><td colSpan={cols.length + 2} className="p-10 text-center text-slate-500">
                     <ClipboardList className="h-10 w-10 mx-auto text-slate-300 mb-2" />
                     {withPr.length ? 'Tidak ada order yang cocok dengan pencarian atau filter.'
                       : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan. Klik “Input order baru” untuk menambah.'
@@ -318,18 +371,13 @@ export default function OrderReport({ user, profile }) {
                         )}
                         {umur !== null && <p className={`mt-0.5 text-[11px] ${umur > 30 ? 'text-red-600 font-medium' : 'text-slate-400'}`}>{umur} hari sejak order</p>}
                       </td>
-                      <td className={`${td} whitespace-nowrap`}>{fmt(o.tglOrder)}</td>
-                      <td className={`${td} font-medium text-slate-900 min-w-[12rem]`}>{o.perusahaan || '-'}</td>
-                      <td className={`${td} min-w-[9rem]`}>{o.customer || '-'}</td>
-                      <td className={`${td} font-semibold text-blue-700 whitespace-nowrap`}>{o.noOrder || '-'}</td>
-                      {['tglQuotation', 'dpInv', 'dpPay'].map((f) => <td key={f} className={`${td} whitespace-nowrap`}>{sel2(o[f])}</td>)}
-                      <td className={`${td} min-w-[8rem]`}>{o.jenisProses || '-'}</td>
-                      <td className={td}>{o.tempat || '-'}</td>
-                      <td className={`${td} whitespace-nowrap`}>{o.pic || '-'}</td>
-                      {['tglCashVoucher', 'tglMasuk', 'tglSelesai', 'pnbpInv', 'pnbpPay', 'dpkkInv', 'dpkkPay', 'pelunasanInv', 'pelunasanPay', 'tglKirimDocFinish']
-                        .map((f) => <td key={f} className={`${td} whitespace-nowrap`}>{sel2(o[f])}</td>)}
-                      <td className={td}><span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${STATUS_CLS[o.status] || STATUS_CLS['Blm Proses']}`}>{o.status}</span></td>
-                      <td className={`${td} min-w-[12rem] max-w-[20rem] break-words`}>{o.remark || '-'}</td>
+                      {cols.map((k) => (
+                        <td key={k.f} className={`${td} ${k.cls ?? (TEKS.has(k.f) ? '' : 'whitespace-nowrap')}`}>
+                          {k.f === 'status'
+                            ? <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${STATUS_CLS[o.status] || STATUS_CLS['Blm Proses']}`}>{o.status}</span>
+                            : TEKS.has(k.f) ? (o[k.f] || '-') : sel2(o[k.f])}
+                        </td>
+                      ))}
                       <td className="sticky right-0 bg-white group-hover:bg-blue-50 px-2 py-2 border-l border-slate-200" onClick={(e) => e.stopPropagation()}>
                         <div className="flex gap-1">
                           <button type="button" onClick={() => setForm({ initial: { ...emptyOrder(), ...o }, editing: true })} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit order"><Edit2 className="h-4 w-4" /></button>
@@ -346,7 +394,7 @@ export default function OrderReport({ user, profile }) {
         </div>
       </main>
 
-      <OrderForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} pasanganTKA={pasanganTKA} />
+      <OrderForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} pasanganTKA={pasanganTKA} divisi={divisi} />
       {isAdmin && <ImporOrder open={importOpen} onClose={() => setImportOpen(false)} user={user} profile={profile} />}
     </div>
   );

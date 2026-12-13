@@ -4,7 +4,7 @@ import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import Combobox from '../Combobox';
 import { DateOrText, todayISO, fmt } from '../ui/shared';
-import { FIELD, STATUS, TAHAP, TIM, TIDAK_PERLU, progres, tahapSelesai, terisi } from './schema';
+import { FIELD, STATUS, TAHAP, TIM, TIDAK_PERLU, PENANGGUNG, DIVISI, progres, tahapSelesai, terisi, bolehIsi } from './schema';
 
 // Tanggal ATAU teks (untuk "Tgl INV / Kode Billing")
 function CodeOrDate({ value, onChange, quick }) {
@@ -65,7 +65,7 @@ function DokumenTerkait({ noOrder }) {
   );
 }
 
-export default function OrderForm({ open, initial, editing, onClose, onSave, opsi, pasanganTKA }) {
+export default function OrderForm({ open, initial, editing, onClose, onSave, opsi, pasanganTKA, divisi = 'semua' }) {
   const [o, setO] = useState(initial);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,8 +85,17 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
     try { await onSave(data); } catch (ex) { setErr(ex.message || String(ex)); } finally { setBusy(false); }
   };
 
+  const tampil = (f) => {
+    const v = o[f];
+    if (!terisi(v)) return <span className="text-slate-400 italic">belum diisi</span>;
+    if (v === TIDAK_PERLU) return <span className="text-slate-500">{TIDAK_PERLU}</span>;
+    return <span className="text-slate-800">{FIELD[f].kind === 'text' ? v : fmt(v)}</span>;
+  };
   const input = (f, tahap) => {
     const k = FIELD[f];
+    if (!bolehIsi(divisi, f)) {
+      return <div className="h-[38px] px-3 flex items-center rounded-lg border border-dashed border-slate-300 bg-white/60 text-sm">{tampil(f)}</div>;
+    }
     const quick = [{ label: 'Hari ini', value: todayISO() }, ...(tahap.opsional ? [{ label: TIDAK_PERLU, value: TIDAK_PERLU }] : [])];
     if (k.kind === 'date') return <DateOrText value={o[f]} onChange={set(f)} quick={quick} />;
     if (k.kind === 'code') return <CodeOrDate value={o[f]} onChange={set(f)} quick={quick} />;
@@ -106,6 +115,11 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
             <div>
               <h3 className="text-lg font-semibold text-slate-900">{editing ? `Order ${o.noOrder}` : 'Input order baru'}</h3>
               <p className="text-sm text-slate-500">Isi bertahap sesuai alur. Tahap boleh dilengkapi belakangan oleh tim yang bertugas.</p>
+              {divisi !== 'semua' && (
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded border bg-blue-50 border-blue-200 text-blue-800">
+                  Anda mengisi sebagai {DIVISI[divisi]}. Bagian divisi lain hanya bisa dilihat.
+                </p>
+              )}
             </div>
             <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1" aria-label="Tutup"><X className="h-5 w-5" /></button>
           </div>
@@ -132,7 +146,7 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
             {TAHAP.map((t) => {
               const ok = tahapSelesai(o, t);
               return (
-                <section key={t.id} className="rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                <section key={t.id} className={`rounded-lg border overflow-hidden ${bolehIsi(divisi, t.fields[0]) ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white opacity-80'}`}>
                   <div className="flex items-stretch">
                     <div className={`w-1.5 shrink-0 ${TIM[t.tim].bar}`} />
                     <div className="flex-1 p-4">
@@ -140,7 +154,8 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
                         {ok ? <CheckCircle2 className="h-4 w-4 text-green-600" /> : <Circle className="h-4 w-4 text-slate-300" />}
                         <h4 className="text-sm font-semibold text-slate-800">{t.no}. {t.l}</h4>
                         <span className={`text-[11px] px-2 py-0.5 rounded border ${TIM[t.tim].soft}`}>{TIM[t.tim].label}</span>
-                        {t.opsional && <span className="text-[11px] text-slate-400">boleh “{TIDAK_PERLU}”</span>}
+                        {t.opsional && bolehIsi(divisi, t.fields[0]) && <span className="text-[11px] text-slate-400">boleh “{TIDAK_PERLU}”</span>}
+                        {!bolehIsi(divisi, t.fields[0]) && <span className="text-[11px] text-slate-500 ml-auto">Diisi oleh {DIVISI[PENANGGUNG[t.tim]]} · hanya lihat</span>}
                       </div>
                       <div className={`grid gap-3 ${t.fields.length >= 3 ? 'sm:grid-cols-3' : t.fields.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}>
                         {t.fields.map((f) => (
