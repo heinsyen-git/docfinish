@@ -71,9 +71,32 @@ service cloud.firestore {
         && d.diubahOleh == request.auth.uid
         && d.diubahPada == request.time;
     }
+    // Pembagian pengisian per divisi (sesuai warna template Excel)
+    function divisi() {
+      return get(userDoc()).data.get('divisi', 'semua');
+    }
+    function kolomItas() {
+      return ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'jenisProses', 'tempat', 'pic',
+              'tglMasuk', 'tglSelesai', 'pnbpInv', 'pnbpPay', 'dpkkInv', 'dpkkPay', 'tglKirimDocFinish', 'periode'];
+    }
+    function kolomAcc() {
+      return ['tglQuotation', 'dpInv', 'dpPay', 'tglCashVoucher', 'pelunasanInv', 'pelunasanPay'];
+    }
+    function kolomBersama() {
+      return ['status', 'remark', 'dibuatOleh', 'dibuatPada', 'diubahOleh', 'diubahPada'];
+    }
+    function bolehUbahOrder() {
+      let ubah = request.resource.data.diff(resource.data).affectedKeys();
+      return admin() || divisi() == 'semua'
+        || (divisi() == 'itas' && ubah.hasOnly(kolomItas().concat(kolomBersama())))
+        || (divisi() == 'acc' && ubah.hasOnly(kolomAcc().concat(kolomBersama())));
+    }
     match /orders/{orderId} {
       allow read: if aktif();
-      allow create, update: if aktif() && orderValid(request.resource.data);
+      // Order baru dibuat ITAS Team (tahap "Order masuk"); Accounting tidak membuat order
+      allow create: if aktif() && orderValid(request.resource.data) && (admin() || divisi() != 'acc');
+      // Tiap divisi hanya boleh mengubah kolom bagiannya
+      allow update: if aktif() && orderValid(request.resource.data) && bolehUbahOrder();
       allow delete: if admin();
     }
 
@@ -118,6 +141,7 @@ service cloud.firestore {
       // Admin tidak bisa menonaktifkan atau menurunkan dirinya sendiri (mencegah terkunci tanpa admin)
       allow update: if admin()
         && request.resource.data.role in ['admin', 'staf']
+        && request.resource.data.get('divisi', 'semua') in ['itas', 'acc', 'semua']
         && (uid != request.auth.uid
             || (request.resource.data.role == 'admin' && request.resource.data.aktif == true));
       allow delete: if admin() && uid != request.auth.uid;
