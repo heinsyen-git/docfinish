@@ -14,6 +14,7 @@ import { Field, Pager, DateOrText, pad, todayISO, fmt } from './ui/shared';
 // buka baris import ini dan baris 'order' di MODUL.
 // import OrderReport from './orders/OrderReport';
 import ItasReport from './itas/ItasReport';
+import { rapikanAkses, aksesPengguna } from './auth/akses';
 
 const COLLECTION = 'documents';
 const PAGE_SIZE = 100;
@@ -70,11 +71,16 @@ function Shell(ctx) {
     try { return localStorage.getItem('woori:modul') || 'docfinish'; } catch { return 'docfinish'; }
   });
   const pilih = (m) => { setModul(m); try { localStorage.setItem('woori:modul', m); } catch { /* abaikan */ } };
-  // Accounting hanya memakai Daily Report ITAS; ITAS, Tim Info & admin memakai semuanya
+  // Hak akses per divisi (Pengaturan → Hak akses, disimpan di meta/akses)
+  const [aksesSemua, setAksesSemua] = useState(() => rapikanAkses(null));
+  useEffect(() => onSnapshot(doc(db, 'meta', 'akses'),
+    (s) => setAksesSemua(rapikanAkses(s.exists() ? s.data() : null)),
+    () => { /* rules lama: pakai bawaan */ }), []);
+  const akses = aksesPengguna(profile, aksesSemua);
   const divisi = profile?.role === 'admin' ? 'semua' : (profile?.divisi || 'semua');
-  const modulTersedia = MODUL.filter((m) => !(divisi === 'acc' && m.id === 'docfinish'));
-  const modulAktif = modulTersedia.some((m) => m.id === modul) ? modul : modulTersedia[0].id;
-  const labelTim = { itas: ['ITAS Team', '#2E75B6'], acc: ['Accounting', '#ED7D31'], info: ['Tim Info', '#C026D3'] }[divisi];
+  const modulTersedia = MODUL.filter((m) => (m.id === 'docfinish' ? akses.docfinish !== 'tidak' : m.id === 'itas' ? akses.itas !== 'tidak' : true));
+  const modulAktif = modulTersedia.some((m) => m.id === modul) ? modul : modulTersedia[0]?.id;
+  const labelTim = { itas: ['ITAS Team', '#2E75B6'], acc: ['Accounting', '#ED7D31'], info: ['Tim Info', '#C026D3'], fin: ['Doc. Finish', '#5B4F9C'] }[divisi];
   return (
     <div className="min-h-screen bg-slate-50">
       <nav className="bg-slate-900 text-slate-200">
@@ -102,14 +108,19 @@ function Shell(ctx) {
           </div>
         </div>
       </nav>
-      {modulAktif === 'itas' ? <ItasReport {...ctx} /> : <DocFinish {...ctx} />}
-      <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} />
+      {!modulAktif ? (
+        <div className="max-w-md mx-auto mt-16 bg-white border border-slate-200 rounded-xl p-6 text-center text-slate-600">
+          Akun Anda belum diberi akses ke modul apa pun. Hubungi admin untuk mengatur hak akses divisi Anda.
+        </div>
+      ) : modulAktif === 'itas' ? <ItasReport {...ctx} akses={akses} /> : <DocFinish {...ctx} akses={akses} />}
+      <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} akses={aksesSemua} />
     </div>
   );
 }
 
-function DocFinish({ user, profile }) {
+function DocFinish({ user, profile, akses }) {
   const isAdmin = profile?.role === 'admin';
+  const bolehIsi = isAdmin || akses?.docfinish === 'isi';
   const [status, setStatus] = useState(isConfigured ? 'connecting' : 'not-configured');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -398,13 +409,13 @@ function DocFinish({ user, profile }) {
                 <Upload className="h-4 w-4 mr-2" /> Impor Excel
               </button>
               )}
-              <button
+              {bolehIsi && <button
                 onClick={openNew}
                 disabled={!user}
                 className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus className="h-5 w-5 mr-2" /> Input Data Baru
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -582,9 +593,9 @@ function DocFinish({ user, profile }) {
                     {showCatatan && <td className={`${td} italic`}>{d.catatan || ''}</td>}
                     <td className={`sticky right-0 z-[1] ${miss.length ? 'bg-amber-50 group-hover:bg-amber-100' : 'bg-white group-hover:bg-blue-50'} px-2 py-2.5 text-center border-l border-slate-200 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]`}>
                       <div className="flex justify-center gap-1">
-                        <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
+                        {bolehIsi && <button onClick={() => openEdit(d)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Edit data">
                           <Edit2 className="h-4 w-4" />
-                        </button>
+                        </button>}
                         {isAdmin && <button onClick={() => handleDelete(d)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus data">
                           <Trash2 className="h-4 w-4" />
                         </button>}

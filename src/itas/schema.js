@@ -127,13 +127,15 @@ export const periodeDari = (tgl) => {
 };
 
 // ===== Siapa mengisi apa =====
-// info = Tim Info (kolom ungu), acc = Accounting (kolom kuning), semua = admin / tanpa divisi
-export function peranItas(profile) {
+// Yang boleh mengisi: Tim Info (data order & rincian proses), Accounting (quotation, DP, CV, pelunasan),
+// serta Admin dan divisi "Semua bagian" (semua kolom). PIC ITAS dan Doc. Finish hanya bisa melihat.
+export function peranItas(profile, akses) {
   if (profile?.role === 'admin') return 'semua';
+  if (akses) return ['info', 'acc', 'semua'].includes(akses.itas) ? akses.itas : 'lihat';
+  if (!profile?.divisi || profile.divisi === 'semua') return 'semua';
   if (profile?.divisi === 'info') return 'info';
   if (profile?.divisi === 'acc') return 'acc';
-  if (profile?.divisi === 'itas') return 'lihat';
-  return 'semua';
+  return 'lihat';
 }
 export const bolehUngu = (p) => p === 'info' || p === 'semua';
 export const bolehKuning = (p) => p === 'acc' || p === 'semua';

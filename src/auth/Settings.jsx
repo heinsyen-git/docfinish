@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, KeyRound, Users, ShieldCheck, Check, Loader2, LogOut, UserPlus, Mail, Eye, EyeOff, History } from 'lucide-react';
+import { X, KeyRound, Users, ShieldCheck, Check, Loader2, LogOut, UserPlus, Mail, Eye, EyeOff, History, Lock, RotateCcw } from 'lucide-react';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   getAuth, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
@@ -8,11 +8,11 @@ import {
 import { collection, doc, onSnapshot, setDoc, updateDoc, serverTimestamp, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { catat } from '../lib/log';
 
-const DIVISI = { semua: 'Semua bagian', itas: 'ITAS Team', info: 'Tim Info (ITAS)', acc: 'Accounting' };
+import { DIVISI, DIVISI_LIST, OPSI_DOC, OPSI_ITAS, BAWAAN, rapikanAkses, aksesPengguna, ringkasAkses } from './akses';
 import { auth, db, firebaseConfig } from '../firebase';
 import { cekPassword, pesanAuth, LOCK_OPTIONS, PASSWORD_MIN } from './security';
 
-export default function Settings({ open, onClose, user, profile, settings, logout }) {
+export default function Settings({ open, onClose, user, profile, settings, logout, akses }) {
   const isAdmin = profile?.role === 'admin';
   const [tab, setTab] = useState('akun');
   useEffect(() => { if (open) setTab('akun'); }, [open]);
@@ -22,6 +22,7 @@ export default function Settings({ open, onClose, user, profile, settings, logou
     { id: 'akun', label: 'Akun saya', icon: KeyRound },
     ...(isAdmin ? [
       { id: 'pengguna', label: 'Pengguna', icon: Users },
+      { id: 'akses', label: 'Hak akses', icon: Lock },
       { id: 'keamanan', label: 'Keamanan', icon: ShieldCheck },
       { id: 'log', label: 'Log aktivitas', icon: History },
     ] : []),
@@ -31,7 +32,7 @@ export default function Settings({ open, onClose, user, profile, settings, logou
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-center justify-center min-h-screen px-4 py-8">
         <div className="fixed inset-0 bg-slate-900/50" onClick={onClose} />
-        <div className="relative bg-white rounded-xl shadow-xl w-full max-w-2xl">
+        <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl">
           <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
             <h3 className="text-lg font-semibold text-slate-900">Pengaturan</h3>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 rounded-md" aria-label="Tutup"><X className="h-5 w-5" /></button>
@@ -46,7 +47,8 @@ export default function Settings({ open, onClose, user, profile, settings, logou
           </div>
           <div className="px-6 py-5 bg-slate-50 rounded-b-xl">
             {tab === 'akun' && <AkunSaya user={user} profile={profile} logout={logout} />}
-            {tab === 'pengguna' && isAdmin && <Pengguna me={user} profile={profile} />}
+            {tab === 'pengguna' && isAdmin && <Pengguna me={user} profile={profile} akses={akses} keHakAkses={() => setTab('akses')} />}
+            {tab === 'akses' && isAdmin && <HakAkses me={user} profile={profile} akses={akses} />}
             {tab === 'keamanan' && isAdmin && <Keamanan settings={settings} me={user} profile={profile} />}
             {tab === 'log' && isAdmin && <LogAktivitas />}
           </div>
@@ -131,7 +133,7 @@ function AkunSaya({ user, profile, logout }) {
   );
 }
 
-function Pengguna({ me, profile }) {
+function Pengguna({ me, profile, akses, keHakAkses }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
@@ -197,15 +199,20 @@ function Pengguna({ me, profile }) {
               <div className="flex-1 min-w-[12rem]">
                 <p className={`font-medium ${u.aktif ? 'text-slate-900' : 'text-slate-400 line-through'}`}>{u.nama}{self && <span className="ml-1 text-xs text-slate-400">(Anda)</span>}</p>
                 <p className="text-slate-500 text-xs">{u.email}</p>
+                <p className="mt-1 flex flex-wrap gap-1">
+                  {(u.role === 'admin' ? ['Admin: semua modul & pengaturan'] : ringkasAkses(aksesPengguna(u, akses))).map((t) => (
+                    <span key={t} className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{t}</span>
+                  ))}
+                </p>
               </div>
               <select value={u.role} disabled={self} onChange={(e) => ubah(u, { role: e.target.value })}
                 className="py-1 pl-2 pr-7 border border-slate-300 rounded-md text-sm bg-white disabled:opacity-50" aria-label="Peran">
                 <option value="staf">Staf</option><option value="admin">Admin</option>
               </select>
               <select value={u.role === 'admin' ? 'semua' : (u.divisi || 'semua')} disabled={u.role === 'admin'} onChange={(e) => ubah(u, { divisi: e.target.value })}
-                title={u.role === 'admin' ? 'Admin selalu bisa mengisi semua bagian' : 'Bagian Daily Order yang boleh diisi'}
+                title={u.role === 'admin' ? 'Admin selalu bisa membuka dan mengisi semuanya' : 'Divisi menentukan hak akses (lihat tab Hak akses)'}
                 className="py-1 pl-2 pr-7 border border-slate-300 rounded-md text-sm bg-white disabled:opacity-50" aria-label="Divisi">
-                <option value="itas">ITAS Team</option><option value="info">Tim Info (ITAS)</option><option value="acc">Accounting</option><option value="semua">Semua bagian</option>
+                {DIVISI_LIST.map((d) => <option key={d.id} value={d.id}>{d.l}</option>)}
               </select>
               <button type="button" onClick={() => reset(u)} title="Kirim link reset password"
                 className="inline-flex items-center gap-1 px-2 py-1 border border-slate-300 rounded-md text-xs hover:bg-slate-50"><Mail className="h-3.5 w-3.5" /> Reset</button>
@@ -228,13 +235,11 @@ function Pengguna({ me, profile }) {
             <select id="ur" className="inp" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               <option value="staf">Staf (lihat dan input data)</option><option value="admin">Admin (plus atur pengguna dan keamanan)</option>
             </select></div>
-          <div><label className="block text-sm text-slate-700 mb-1" htmlFor="ud">Divisi (Daily Order)</label>
+          <div><label className="block text-sm text-slate-700 mb-1" htmlFor="ud">Divisi</label>
             <select id="ud" className="inp" value={form.divisi} disabled={form.role === 'admin'} onChange={(e) => setForm({ ...form, divisi: e.target.value })}>
-              <option value="itas">ITAS Team — order, proses, PNBP, DPKK, kirim Doc Finish</option>
-              <option value="info">Tim Info (ITAS) — Daily Report ITAS kolom ungu, plus kolom ITAS di Daily Order</option>
-              <option value="acc">Accounting — quotation, DP, cash voucher, pelunasan (Daily Report ITAS: kolom kuning)</option>
-              <option value="semua">Semua bagian</option>
-            </select></div>
+              {DIVISI_LIST.map((d) => <option key={d.id} value={d.id}>{d.l} — {ringkasAkses(aksesPengguna({ divisi: d.id }, akses)).join(', ')}</option>)}
+            </select>
+            <button type="button" onClick={keHakAkses} className="mt-1 text-xs text-blue-700 hover:underline">Atur hak akses tiap divisi</button></div>
         </div>
         <div className="flex justify-end">
           <button type="submit" disabled={busy} className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50">{busy ? 'Membuat…' : 'Buat akun'}</button>
@@ -242,6 +247,81 @@ function Pengguna({ me, profile }) {
       </form>
       {err && <p className="text-sm text-red-700">{err}</p>}
       {info && <p className="text-sm text-green-700">{info}</p>}
+    </div>
+  );
+}
+
+function HakAkses({ me, profile, akses }) {
+  const [data, setData] = useState(() => rapikanAkses(akses));
+  const [jumlah, setJumlah] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setData(rapikanAkses(akses)); }, [akses]);
+  useEffect(() => { getDocs(collection(db, 'users')).then((s) => {
+    const n = {};
+    s.docs.forEach((d) => { const u = d.data(); if (u.role !== 'admin' && u.aktif) { const k = DIVISI[u.divisi] ? u.divisi : 'semua'; n[k] = (n[k] || 0) + 1; } });
+    setJumlah(n);
+  }).catch(() => {}); }, []);
+  const ubah = (id, k, v) => setData((p) => rapikanAkses({ ...p, [id]: { ...p[id], [k]: v } }));
+  const berubah = JSON.stringify(data) !== JSON.stringify(rapikanAkses(akses));
+  const simpan = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      await setDoc(doc(db, 'meta', 'akses'), { ...data, diubahOleh: me.uid, diubahPada: serverTimestamp() });
+      catat(me, profile, 'pengaturan', { ringkas: `Ubah hak akses: ${DIVISI_LIST.map((d) => `${d.l} (${ringkasAkses(data[d.id]).join(', ')})`).join('; ')}`.slice(0, 300) });
+      setMsg({ t: 'Hak akses disimpan. Berlaku langsung untuk semua pengguna.' });
+    } catch (ex) {
+      setMsg({ err: true, t: ex?.code === 'permission-denied' ? 'Ditolak server. Pastikan Firestore Rules terbaru sudah dipublish.' : pesanAuth(ex) });
+    } finally { setBusy(false); }
+  };
+  const sel = 'w-full py-1.5 pl-2 pr-7 border border-slate-300 rounded-md text-sm bg-white';
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600">Atur apa yang boleh dilakukan setiap divisi. Pengguna mengikuti hak akses divisinya (atur divisi di tab Pengguna). <strong>Admin</strong> selalu bisa membuka dan mengisi semuanya.</p>
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] gap-3 px-3 py-2 bg-[#a4c2f4] text-xs font-semibold text-slate-800">
+          <span>Divisi</span><span>Dokumen Jadi Harian</span><span>Daily Report ITAS</span><span>Buat order</span>
+        </div>
+        {DIVISI_LIST.map((d) => {
+          const a = data[d.id];
+          const bisaBuat = ['info', 'semua'].includes(a.itas);
+          return (
+            <div key={d.id} className="grid gap-2 md:gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)_auto] md:items-center px-3 py-3 border-t border-slate-100 first:border-t-0">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">{d.l} <span className="ml-1 text-[11px] font-normal text-slate-500">{jumlah[d.id] || 0} pengguna</span></p>
+                <p className="text-xs text-slate-500">{d.ket}</p>
+              </div>
+              <label className="block"><span className="md:hidden text-xs text-slate-500">Dokumen Jadi Harian</span>
+                <select className={sel} value={a.docfinish} onChange={(e) => ubah(d.id, 'docfinish', e.target.value)}>{OPSI_DOC.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}</select>
+              </label>
+              <label className="block"><span className="md:hidden text-xs text-slate-500">Daily Report ITAS</span>
+                <select className={sel} value={a.itas} onChange={(e) => ubah(d.id, 'itas', e.target.value)}>{OPSI_ITAS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}</select>
+              </label>
+              <label className={`inline-flex items-center gap-2 text-sm ${bisaBuat ? 'text-slate-700' : 'text-slate-400'}`} title={bisaBuat ? '' : 'Hanya untuk akses "Isi kolom Tim Info" atau "Isi semua kolom"'}>
+                <input type="checkbox" checked={a.itasBuat} disabled={!bisaBuat} onChange={(e) => ubah(d.id, 'itasBuat', e.target.checked)} className="h-4 w-4" />
+                <span className="md:hidden">Boleh membuat order baru</span><span className="hidden md:inline">Boleh</span>
+              </label>
+            </div>
+          );
+        })}
+        <div className="grid gap-2 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)_auto] md:items-center px-3 py-3 border-t border-slate-100 bg-slate-50 text-sm text-slate-500">
+          <p><span className="font-semibold text-slate-700">Admin</span><br /><span className="text-xs">Plus impor Excel, hapus data, pengguna, keamanan, log</span></p>
+          <span>Lihat & isi data</span><span>Isi semua kolom</span><span>Boleh</span>
+        </div>
+      </div>
+      <div className="text-xs text-slate-500 space-y-0.5">
+        <p><b>Isi kolom Tim Info</b>: data order dan rincian proses. <b>Isi kolom Accounting</b>: quotation, DP, cash voucher, pelunasan.</p>
+        <p>Pembatasan ini juga diperiksa server (Firestore Rules), jadi tidak bisa diakali dari browser.</p>
+      </div>
+      {msg && <p className={`text-sm ${msg.err ? 'text-red-700' : 'text-green-700'}`}>{msg.t}</p>}
+      <div className="flex flex-wrap justify-between gap-2">
+        <button type="button" onClick={() => setData(rapikanAkses(BAWAAN))} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-300 rounded-md bg-white hover:bg-slate-50">
+          <RotateCcw className="h-4 w-4" /> Kembalikan ke bawaan
+        </button>
+        <button type="button" onClick={simpan} disabled={busy || !berubah} className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50">
+          {busy ? 'Menyimpan…' : berubah ? 'Simpan hak akses' : 'Tersimpan'}
+        </button>
+      </div>
     </div>
   );
 }
