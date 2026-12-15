@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2, Layers, AlarmClock, CalendarClock, FileText, Receipt, Wallet, ChevronRight } from 'lucide-react';
+import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2, Layers, AlarmClock, CalendarClock, FileText, Receipt, Wallet, ChevronRight, ChevronDown, LayoutList, Table2, MapPin, User } from 'lucide-react';
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { BULAN } from '../lib/parseExcel';
@@ -44,6 +44,8 @@ export default function ItasReport({ user, profile }) {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [fokus, setFokus] = useState('');
+  const [tampil, setTampil] = useState(() => { try { return localStorage.getItem('woori:itasTampil') || 'ringkas'; } catch { return 'ringkas'; } });
+  const gantiTampil = (v) => { setTampil(v); try { localStorage.setItem('woori:itasTampil', v); } catch { /* abaikan */ } };
   const [page, setPage] = useState(0);
   const [form, setForm] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -233,10 +235,28 @@ export default function ItasReport({ user, profile }) {
             <span className="inline-flex items-center gap-1"><i className="h-3 w-3 rounded-sm border border-[#8ab0ed]" style={{ background: UNGU }} /> Tim Info</span>
             <span className="inline-flex items-center gap-1"><i className="h-3 w-3 rounded-sm border border-[#8ab0ed]" style={{ background: KUNING }} /> Accounting</span>
             <span>Menampilkan <strong className="text-slate-800">{filtered.length}</strong> order</span>
+            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Bentuk tampilan">
+              {[['ringkas', 'Ringkas', LayoutList], ['tabel', 'Tabel Excel', Table2]].map(([id, l, Ic]) => (
+                <button key={id} type="button" onClick={() => gantiTampil(id)} aria-pressed={tampil === id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md ${tampil === id ? 'bg-white shadow-sm text-blue-700 border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}><Ic className="h-3.5 w-3.5" />{l}</button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Tabel: kolom sama dengan Excel, sel data order digabung (seperti merge cell) */}
+        {tampil === 'ringkas' ? (
+          <div ref={tableRef} className="space-y-3 scroll-mt-4">
+            {orders === null && <div className="p-10 text-center text-slate-500 bg-white rounded-xl border border-slate-200"><Loader2 className="h-5 w-5 animate-spin inline mr-2" />Memuat…</div>}
+            {orders && rows.length === 0 && (
+              <div className="p-10 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
+                <ClipboardList className="h-10 w-10 mx-auto text-slate-300 mb-2" />
+                {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : 'Belum ada data.'}
+              </div>
+            )}
+            {rows.map((o, i) => <KartuOrder key={o.id} o={o} no={page * PAGE + i + 1} onBuka={() => buka(o)} peran={peran} />)}
+            {pageCount > 1 && <div className="bg-white rounded-xl border border-slate-200"><Pager page={page} pageCount={pageCount} total={filtered.length} onGo={goPage} pageSize={PAGE} /></div>}
+          </div>
+        ) : (
         <div ref={tableRef} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-4">
           <div className="overflow-auto max-h-[75vh]">
             <table className="min-w-full border-separate border-spacing-0 text-slate-600">
@@ -337,12 +357,135 @@ export default function ItasReport({ user, profile }) {
           </div>
           {pageCount > 1 && <Pager page={page} pageCount={pageCount} total={filtered.length} onGo={goPage} pageSize={PAGE} />}
         </div>
-        <p className="text-xs text-slate-500">Klik baris order untuk membuka dan mengisi data. Tanggal di kolom TGL DOK FINISH yang sudah lewat tetapi statusnya belum “Selesai” ditandai merah; target hari ini ditandai kuning.</p>
+        )}
+        <p className="text-xs text-slate-500">Klik kartu atau baris order untuk membuka dan mengisi data. Tanggal finish yang sudah lewat tetapi statusnya belum “Selesai” ditandai merah; target hari ini ditandai kuning.</p>
       </main>
 
       <ItasForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} peran={peran} riwayat={riwayat} onDelete={isAdmin && form?.editing ? () => hapus(form.initial).then((ok) => ok && setForm(null)) : null} />
       {isAdmin && <ImporItas open={importOpen} onClose={() => setImportOpen(false)} user={user} profile={profile} />}
     </div>
+  );
+}
+
+// ===== Tampilan ringkas: satu kartu per order =====
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const tglPendek = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+  return m ? `${+m[3]} ${BLN[+m[2] - 1]} ${m[1]}` : (v || '');
+};
+function Chip({ c = 'slate', children, title }) {
+  const cls = {
+    slate: 'bg-slate-100 text-slate-700', red: 'bg-red-50 text-red-700', amber: 'bg-amber-50 text-amber-800',
+    green: 'bg-green-50 text-green-700', blue: 'bg-blue-50 text-blue-700', sky: 'bg-sky-50 text-sky-800',
+  }[c];
+  const dot = { slate: 'bg-slate-400', red: 'bg-red-500', amber: 'bg-amber-500', green: 'bg-green-500', blue: 'bg-blue-500', sky: 'bg-sky-500' }[c];
+  return <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap ${cls}`}><i className={`h-1.5 w-1.5 rounded-full ${dot}`} />{children}</span>;
+}
+function KartuOrder({ o, no, onBuka, peran }) {
+  const [buka, setBuka] = useState(false);
+  const [semua, setSemua] = useState(false);
+  const r = o._r;
+  const proses = o.proses || [];
+  const berjalan = proses.filter((p) => p.status !== 'Selesai' && p.status !== 'Ditolak');
+  const tampilProses = semua || !berjalan.length ? proses : berjalan;
+  const okT = /^\d{4}-\d{2}-\d{2}$/.test(o.okProses || '') ? `OK proses ${tglPendek(o.okProses)}` : (o.okProses || '').replace(/^\*/, '');
+  const belumCv = proses.filter((p) => barisBayar(p) && !terisi(o.cv?.[p.id])).length;
+  const tAcc = (v) => (v === 'Tidak perlu' ? 'tidak perlu' : terisi(v) ? tglPendek(v) : '—');
+  return (
+    <article className={`bg-white rounded-xl border shadow-sm transition hover:shadow-md ${r.lewat ? 'border-red-200' : 'border-slate-200 hover:border-blue-300'}`}>
+      <div className="flex gap-3 sm:gap-4 p-4 cursor-pointer" onClick={onBuka}>
+        <span className="hidden sm:grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700 text-sm font-bold">{no}</span>
+        <div className="min-w-0 flex-1 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0">
+            <p className="text-[13px] text-slate-500 truncate">
+              <span className="font-semibold text-blue-700">{o.noOrder}</span>
+              {okT && <> · {okT}</>}
+              {o.tglOrder && <span className="hidden sm:inline"> · order {tglPendek(o.tglOrder)}</span>}
+            </p>
+            <h3 className="mt-0.5 text-[16px] sm:text-[17px] font-bold uppercase tracking-tight text-slate-900 leading-snug break-words">{o.perusahaan || '—'}</h3>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+              {o.customer && <span className="text-slate-700 font-medium">{o.customer}</span>}
+              {o.jenisUtama && <span className="uppercase text-slate-500 break-words">{o.customer ? '· ' : ''}{o.jenisUtama}</span>}
+              <span className="rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[11.5px] font-semibold">{proses.length} sub-proses</span>
+            </div>
+            {o.catatan && <p className="mt-1 text-[12px] text-slate-500 line-clamp-1" title={o.catatan}>{o.catatan.replace(/\n/g, ' · ')}</p>}
+          </div>
+          <div className="flex flex-col items-start md:items-end gap-2 md:min-w-[17rem]">
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <span className="text-[13px] text-slate-500 tabular-nums whitespace-nowrap">{r.selesai}/{proses.length} selesai</span>
+              <div className="h-1.5 flex-1 md:w-32 md:flex-none rounded-full bg-slate-200 overflow-hidden"><div className={`h-full rounded-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>
+            </div>
+            <div className="flex flex-wrap gap-1.5 md:justify-end">
+              {r.lewat > 0 && <Chip c="red">{r.lewat} lewat target</Chip>}
+              {r.hariini > 0 && <Chip c="amber">{r.hariini} target hari ini</Chip>}
+              {berjalan.length > 0 && <Chip c="amber">{berjalan.length} menunggu</Chip>}
+              {r.beres && <Chip c="green">Selesai</Chip>}
+              {peran !== 'info' && !terisi(o.quotTgl) && <Chip c="sky" title="Accounting">Belum quotation</Chip>}
+              {peran !== 'info' && belumCv > 0 && <Chip c="sky" title="Accounting">{belumCv} belum CV</Chip>}
+              {peran !== 'info' && r.beres && !terisi(o.lunasPay) && <Chip c="sky" title="Accounting">Belum lunas</Chip>}
+            </div>
+            {proses.length > 0 && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); setBuka((v) => !v); }} aria-expanded={buka}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-semibold text-blue-700 hover:bg-blue-50">
+                {buka ? 'Tutup' : berjalan.length ? `Lihat ${berjalan.length} item berjalan` : `Lihat ${proses.length} proses`}
+                <ChevronDown className={`h-4 w-4 transition ${buka ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {buka && (
+        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 rounded-b-xl">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[12px] text-slate-500">
+            <span>Quotation <b className="text-slate-700">{tAcc(o.quotTgl)}</b></span>
+            <span>DP <b className="text-slate-700">{tAcc(o.dpInv)}</b> / bayar <b className="text-slate-700">{tAcc(o.dpPay)}</b></span>
+            <span>Pelunasan <b className="text-slate-700">{tAcc(o.lunasInv)}</b> / bayar <b className="text-slate-700">{tAcc(o.lunasPay)}</b></span>
+            {berjalan.length > 0 && berjalan.length < proses.length && (
+              <button type="button" onClick={() => setSemua((v) => !v)} className="ml-auto font-semibold text-blue-700 hover:underline">
+                {semua ? `Hanya ${berjalan.length} yang berjalan` : `Tampilkan semua ${proses.length} proses`}
+              </button>
+            )}
+          </div>
+          <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white overflow-hidden">
+            {tampilProses.map((p) => {
+              const idx = proses.indexOf(p) + 1;
+              const kd = keadaan(p);
+              const bayar = barisBayar(p);
+              const w = WARNA[p.warna]?.bg;
+              const cv = o.cv?.[p.id];
+              return (
+                <li key={p.id} className="grid gap-x-3 gap-y-1 px-3 py-2.5 text-[13px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:items-center cursor-pointer hover:bg-blue-50/50" onClick={onBuka}
+                  style={w ? { boxShadow: `inset 4px 0 0 ${w}` } : undefined}>
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span className="mt-px grid h-5 min-w-5 place-items-center rounded-full bg-slate-100 text-[10.5px] font-semibold text-slate-500">{idx}</span>
+                    <div className="min-w-0">
+                      <p className={`font-semibold break-words ${bayar ? 'text-green-700' : 'text-slate-800'}`}>{p.jenis || '—'}
+                        {p.hasil && <span className="ml-1.5 align-middle rounded bg-slate-800 px-1.5 py-px text-[9.5px] font-bold text-white">HASIL{p.masaBerlaku ? ` · s.d. ${tglPendek(p.masaBerlaku)}` : ''}</span>}
+                      </p>
+                      {p.remarks && <p className="text-[12px] text-slate-500 line-clamp-2 whitespace-pre-line" title={p.remarks}>{p.remarks}</p>}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-600 pl-7 sm:pl-0">
+                    {p.tempat && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-slate-400" />{p.tempat}</span>}
+                    {p.pic && <span className="inline-flex items-center gap-1"><User className="h-3.5 w-3.5 text-slate-400" />{p.pic}</span>}
+                  </div>
+                  <div className="text-slate-600 pl-7 sm:pl-0 whitespace-nowrap">
+                    <span className="text-slate-400">Masuk</span> {p.tglMasuk ? tglPendek(p.tglMasuk) : '—'}
+                    <span className="text-slate-400"> · Finish</span>{' '}
+                    <span className={kd === 'lewat' ? 'font-semibold text-red-700' : kd === 'hariini' ? 'font-semibold text-amber-700' : ''}>{p.tglFinish ? tglPendek(p.tglFinish) : '—'}</span>
+                    {terisi(cv) && <span className="block text-[11.5px] text-sky-700">CV {/^\d{4}-/.test(cv) ? tglPendek(cv) : cv}</span>}
+                  </div>
+                  <div className="pl-7 sm:pl-0 sm:text-right">
+                    {p.status ? <span className={`inline-block px-2 py-0.5 rounded-full text-[11.5px] font-medium border whitespace-nowrap ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>
+                      : <span className="text-[12px] text-slate-400">belum ada status</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+    </article>
   );
 }
 
