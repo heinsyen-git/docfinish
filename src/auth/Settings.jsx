@@ -8,7 +8,7 @@ import {
 import { collection, doc, onSnapshot, setDoc, updateDoc, serverTimestamp, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { catat } from '../lib/log';
 
-const DIVISI = { semua: 'Semua bagian', itas: 'ITAS Team', acc: 'Accounting' };
+const DIVISI = { semua: 'Semua bagian', itas: 'ITAS Team', info: 'Tim Info (ITAS)', acc: 'Accounting' };
 import { auth, db, firebaseConfig } from '../firebase';
 import { cekPassword, pesanAuth, LOCK_OPTIONS, PASSWORD_MIN } from './security';
 
@@ -205,7 +205,7 @@ function Pengguna({ me, profile }) {
               <select value={u.role === 'admin' ? 'semua' : (u.divisi || 'semua')} disabled={u.role === 'admin'} onChange={(e) => ubah(u, { divisi: e.target.value })}
                 title={u.role === 'admin' ? 'Admin selalu bisa mengisi semua bagian' : 'Bagian Daily Order yang boleh diisi'}
                 className="py-1 pl-2 pr-7 border border-slate-300 rounded-md text-sm bg-white disabled:opacity-50" aria-label="Divisi">
-                <option value="itas">ITAS Team</option><option value="acc">Accounting</option><option value="semua">Semua bagian</option>
+                <option value="itas">ITAS Team</option><option value="info">Tim Info (ITAS)</option><option value="acc">Accounting</option><option value="semua">Semua bagian</option>
               </select>
               <button type="button" onClick={() => reset(u)} title="Kirim link reset password"
                 className="inline-flex items-center gap-1 px-2 py-1 border border-slate-300 rounded-md text-xs hover:bg-slate-50"><Mail className="h-3.5 w-3.5" /> Reset</button>
@@ -231,7 +231,8 @@ function Pengguna({ me, profile }) {
           <div><label className="block text-sm text-slate-700 mb-1" htmlFor="ud">Divisi (Daily Order)</label>
             <select id="ud" className="inp" value={form.divisi} disabled={form.role === 'admin'} onChange={(e) => setForm({ ...form, divisi: e.target.value })}>
               <option value="itas">ITAS Team — order, proses, PNBP, DPKK, kirim Doc Finish</option>
-              <option value="acc">Accounting — quotation, DP, cash voucher, pelunasan</option>
+              <option value="info">Tim Info (ITAS) — Daily Report ITAS kolom ungu, plus kolom ITAS di Daily Order</option>
+              <option value="acc">Accounting — quotation, DP, cash voucher, pelunasan (Daily Report ITAS: kolom kuning)</option>
               <option value="semua">Semua bagian</option>
             </select></div>
         </div>

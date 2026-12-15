@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Settings as SettingsIcon, LogOut, ClipboardList } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CalendarDays, Layers, RefreshCw, Loader2, Plus, Edit2, Trash2, X, Search, FileText, Upload, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Settings as SettingsIcon, LogOut, ClipboardList, Table2 } from 'lucide-react';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocs, arrayUnion } from 'firebase/firestore';
 import { auth, db, isConfigured } from './firebase';
 import { BULAN } from './lib/parseExcel';
@@ -10,7 +10,10 @@ import Combobox from './Combobox';
 import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
 import { catat, jejak } from './lib/log';
 import { Field, Pager, DateOrText, pad, todayISO, fmt } from './ui/shared';
-import OrderReport from './orders/OrderReport';
+// Daily Order Proses disembunyikan sementara (kode & data tetap ada). Untuk mengaktifkan lagi:
+// buka baris import ini dan baris 'order' di MODUL.
+// import OrderReport from './orders/OrderReport';
+import ItasReport from './itas/ItasReport';
 
 const COLLECTION = 'documents';
 const PAGE_SIZE = 100;
@@ -55,7 +58,8 @@ export default function App() {
 
 const MODUL = [
   { id: 'docfinish', label: 'Dokumen Jadi Harian', icon: FileText },
-  { id: 'order', label: 'Daily Order Proses', icon: ClipboardList },
+  // { id: 'order', label: 'Daily Order Proses', icon: ClipboardList },
+  { id: 'itas', label: 'Daily Report ITAS', icon: Table2 },
 ];
 
 // Kerangka aplikasi: pindah modul, pengaturan, dan kunci
@@ -66,15 +70,21 @@ function Shell(ctx) {
     try { return localStorage.getItem('woori:modul') || 'docfinish'; } catch { return 'docfinish'; }
   });
   const pilih = (m) => { setModul(m); try { localStorage.setItem('woori:modul', m); } catch { /* abaikan */ } };
+  // Accounting hanya memakai Daily Report ITAS; ITAS, Tim Info & admin memakai semuanya
+  const divisi = profile?.role === 'admin' ? 'semua' : (profile?.divisi || 'semua');
+  const modulTersedia = MODUL.filter((m) => !(divisi === 'acc' && m.id === 'docfinish'));
+  const modulAktif = modulTersedia.some((m) => m.id === modul) ? modul : modulTersedia[0].id;
+  const labelTim = { itas: ['ITAS Team', '#2E75B6'], acc: ['Accounting', '#ED7D31'], info: ['Tim Info', '#C026D3'] }[divisi];
   return (
     <div className="min-h-screen bg-slate-50">
       <nav className="bg-slate-900 text-slate-200">
         <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
           <span className="text-sm font-semibold text-white mr-2">Woori · Doc. Finish</span>
+          {labelTim && <span className="text-xs font-semibold px-2 py-0.5 rounded text-white" style={{ background: labelTim[1] }}>{labelTim[0]}</span>}
           <div className="flex flex-wrap gap-1 flex-1" role="tablist" aria-label="Modul">
-            {MODUL.map((m) => (
-              <button key={m.id} type="button" role="tab" aria-selected={modul === m.id} onClick={() => pilih(m.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm ${modul === m.id ? 'bg-white text-slate-900 font-medium' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
+            {modulTersedia.map((m) => (
+              <button key={m.id} type="button" role="tab" aria-selected={modulAktif === m.id} onClick={() => pilih(m.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm ${modulAktif === m.id ? 'bg-white text-slate-900 font-medium' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
                 <m.icon className="h-4 w-4" /> {m.label}
               </button>
             ))}
@@ -92,7 +102,7 @@ function Shell(ctx) {
           </div>
         </div>
       </nav>
-      {modul === 'order' ? <OrderReport {...ctx} /> : <DocFinish {...ctx} />}
+      {modulAktif === 'itas' ? <ItasReport {...ctx} /> : <DocFinish {...ctx} />}
       <SettingsModal open={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} profile={profile} settings={settings} logout={logout} />
     </div>
   );

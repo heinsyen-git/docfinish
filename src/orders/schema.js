@@ -102,6 +102,7 @@ export const TEMPAT_AWAL = ['Kemnaker', 'Imigrasi', 'Online', 'Disdukcapil'];
 // ===== Pembagian pengisian per divisi =====
 // Sama dengan pembagian warna di template Excel. Dijaga juga oleh Firestore Rules (server).
 export const DIVISI = { itas: 'ITAS Team', acc: 'Accounting', semua: 'Semua bagian' };
+// Tim Info adalah bagian ITAS Team: di Daily Order mengisi kolom ITAS
 export const KOLOM_ITAS = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'jenisProses', 'tempat', 'pic',
   'tglMasuk', 'tglSelesai', 'pnbpInv', 'pnbpPay', 'dpkkInv', 'dpkkPay', 'tglKirimDocFinish'];
 export const KOLOM_ACC = ['tglQuotation', 'dpInv', 'dpPay', 'tglCashVoucher', 'pelunasanInv', 'pelunasanPay'];
@@ -111,6 +112,7 @@ export const KOLOM_IDENTITAS = ['tglOrder', 'perusahaan', 'customer', 'noOrder']
 /** Divisi pengguna: admin = semua; staf tanpa divisi = semua (sampai diatur admin). */
 export function divisiUser(profile) {
   if (profile?.role === 'admin') return 'semua';
+  if (profile?.divisi === 'info') return 'itas';
   return ['itas', 'acc'].includes(profile?.divisi) ? profile.divisi : 'semua';
 }
 export function pemilikKolom(f) {
