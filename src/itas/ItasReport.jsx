@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2, Layers, AlarmClock, CalendarClock, FileText, Receipt, Wallet, ChevronRight } from 'lucide-react';
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { BULAN } from '../lib/parseExcel';
@@ -9,12 +9,28 @@ import { Pager, fmt, pad } from '../ui/shared';
 import ItasForm, { okTeks } from './ItasForm';
 import { bacaItasExcel, unduhItasExcel } from './excel';
 import {
-  COLL, KOL, UNGU, KUNING, BIRU_DATA, HIJAU_BAYAR, MERAH_REMARK, WARNA, TEMPLATE, TEMPAT_AWAL, HEAD_INFO, HEAD_ACC,
+  COLL, UNGU, KUNING, WARNA, TEMPLATE, TEMPAT_AWAL, HEAD_INFO, HEAD_ACC,
   emptyItas, bersihkan, orderId, ringkas, keadaan, barisBayar, terisi, peranItas, bolehUngu, bolehKuning, hariIni,
 } from './schema';
 
 const PAGE = 25;
-const kosongAcc = (v) => (terisi(v) ? (v === 'Tidak perlu' ? <span className="text-slate-400">Tidak perlu</span> : fmt(v)) : <span className="text-slate-400">00-00-00</span>);
+const cel = 'px-3 py-2.5 text-[13px] leading-snug border-b border-r border-slate-200 align-top';
+const STATUS_CLS = {
+  Selesai: 'bg-green-50 text-green-700 border-green-200', 'Dalam proses': 'bg-blue-50 text-blue-700 border-blue-200',
+  Pending: 'bg-amber-50 text-amber-800 border-amber-200', Ditolak: 'bg-red-50 text-red-700 border-red-200', 'Belum proses': 'bg-slate-50 text-slate-600 border-slate-200',
+};
+// Judul kolom (urutan sama dengan Excel), ditulis rapi agar mudah dibaca
+const JUDUL = [
+  { k: 'tglOrder', l: 'Tgl Order', w: 96 }, { k: 'perusahaan', l: 'Company', w: 170 }, { k: 'customer', l: 'Customer', w: 140 }, { k: 'noOrder', l: 'No Order', w: 96 },
+  { k: 'quotTgl', l: 'Quotation', w: 96, acc: true }, { k: 'dpInv', l: 'DP Invoice', w: 96, acc: true }, { k: 'dpPay', l: 'DP Payment', w: 100, acc: true },
+  { k: 'masaBerlaku', l: 'Masa Berlaku', w: 100 }, { k: 'jenis', l: 'Jenis Proses', w: 210 }, { k: 'tempat', l: 'Processing Place', w: 130 }, { k: 'pic', l: 'PIC', w: 90 },
+  { k: 'tglMasuk', l: 'Tgl Dok Masuk', w: 108 }, { k: 'tglFinish', l: 'Tgl Dok Finish', w: 116 }, { k: 'status', l: 'Status', w: 110 }, { k: 'remarks', l: 'Remarks', w: 224 },
+  { k: 'cv', l: 'Tgl CV', w: 92, acc: true }, { k: 'lunasInv', l: 'Pelunasan Invoice', w: 120, acc: true }, { k: 'lunasPay', l: 'Pelunasan Payment', w: 124, acc: true },
+];
+const GRUP = [
+  { l: 'Data Order', n: 4 }, { l: 'Quotation & DP', n: 3, acc: true }, { l: 'Rincian Proses', n: 8 }, { l: 'CV & Pelunasan', n: 3, acc: true },
+];
+const kosongAcc = (v) => (terisi(v) ? (v === 'Tidak perlu' ? <span className="text-[12px] text-slate-400">Tidak perlu</span> : fmt(v)) : <span className="text-slate-300 tabular-nums">00-00-00</span>);
 
 export default function ItasReport({ user, profile }) {
   const isAdmin = profile?.role === 'admin';
@@ -73,19 +89,19 @@ export default function ItasReport({ user, profile }) {
 
   const withR = useMemo(() => (orders || []).map((o) => ({ ...o, _r: ringkas(o) })), [orders]);
   const FOKUS = {
-    lewat: { l: 'Lewat target finish', fn: (o) => o._r.lewat > 0, c: '#b91c1c' },
-    hariini: { l: 'Target finish hari ini', fn: (o) => o._r.hariini > 0, c: '#b45309' },
-    quot: { l: 'Belum quotation', fn: (o) => !terisi(o.quotTgl), c: '#854d0e', acc: true },
-    cv: { l: 'Pembayaran belum CV', fn: (o) => (o.proses || []).some((r) => barisBayar(r) && !terisi(o.cv?.[r.id])), c: '#854d0e', acc: true },
-    lunas: { l: 'Belum pelunasan', fn: (o) => o._r.beres && !terisi(o.lunasPay), c: '#854d0e', acc: true },
-    selesai: { l: 'Semua proses selesai', fn: (o) => o._r.beres, c: '#15803d' },
+    lewat: { l: 'Lewat target finish', ic: AlarmClock, fn: (o) => o._r.lewat > 0, c: '#b91c1c' },
+    hariini: { l: 'Target finish hari ini', ic: CalendarClock, fn: (o) => o._r.hariini > 0, c: '#b45309' },
+    quot: { l: 'Belum quotation', ic: FileText, fn: (o) => !terisi(o.quotTgl), c: '#854d0e', acc: true },
+    cv: { l: 'Pembayaran belum CV', ic: Receipt, fn: (o) => (o.proses || []).some((r) => barisBayar(r) && !terisi(o.cv?.[r.id])), c: '#854d0e', acc: true },
+    lunas: { l: 'Belum pelunasan', ic: Wallet, fn: (o) => o._r.beres && !terisi(o.lunasPay), c: '#854d0e', acc: true },
+    selesai: { l: 'Semua proses selesai', ic: CheckCircle2, fn: (o) => o._r.beres, c: '#15803d' },
   };
   const filtered = useMemo(() => {
     const t = q.toLowerCase().trim();
     return withR.filter((o) => {
       if (fokus && !FOKUS[fokus].fn(o)) return false;
       if (!t) return true;
-      return ['noOrder', 'perusahaan', 'customer', 'jenisUtama'].some((f) => String(o[f] || '').toLowerCase().includes(t))
+      return ['noOrder', 'perusahaan', 'customer', 'jenisUtama', 'catatan'].some((f) => String(o[f] || '').toLowerCase().includes(t))
         || (o.proses || []).some((r) => [r.jenis, r.tempat, r.pic, r.remarks, r.status].some((v) => String(v || '').toLowerCase().includes(t)));
     });
   }, [withR, q, fokus]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,11 +120,15 @@ export default function ItasReport({ user, profile }) {
     if (!bolehUngu(peran)) { HEAD_INFO.forEach((k) => { src[k] = asal[k]; }); src.proses = asal.proses; }
     if (!bolehKuning(peran)) { HEAD_ACC.forEach((k) => { src[k] = asal[k]; }); src.cv = asal.cv; }
     const data = bersihkan(src);
-    const id = editing ? form.initial.id : orderId(data.noOrder);
+    let id = editing ? form.initial.id : orderId(data.noOrder);
     if (!id) throw new Error('No order wajib diisi.');
     if (!editing) {
-      const ada = await getDoc(doc(db, COLL, id));
-      if (ada.exists()) throw new Error(`No order "${data.noOrder}" sudah ada. Cari order tersebut lalu edit.`);
+      // Satu No Order boleh punya beberapa order (mis. ITAS + EPO): disimpan terpisah dengan akhiran -2, -3 …
+      const dasar = id;
+      for (let k = 2; (await getDoc(doc(db, COLL, id))).exists(); k++) {
+        if (k === 2 && !window.confirm(`No order "${data.noOrder}" sudah dipakai order lain. Simpan sebagai order terpisah dengan No Order yang sama?`)) return;
+        id = `${dasar}-${k}`;
+      }
     }
     const lama = editing ? { dibuatOleh: form.initial.dibuatOleh, dibuatPada: form.initial.dibuatPada } : {};
     Object.keys(lama).forEach((k) => lama[k] === undefined && delete lama[k]);
@@ -132,8 +152,6 @@ export default function ItasReport({ user, profile }) {
   const riwayat = useMemo(() => (orders || []).filter((o) => (o.proses || []).length), [orders]);
   const sel = 'py-2 pl-3 pr-8 border border-slate-300 rounded-lg bg-white text-sm';
   const tahunOptions = []; for (let y = now.getFullYear() + 1; y >= 2025; y--) tahunOptions.push(y);
-  const bd = 'border border-slate-200';
-  const td = `${bd} px-2.5 py-2 align-top text-[13px] leading-snug`;
   const peranTeks = {
     info: ['Tim Info', 'Anda mengisi kolom Tim Info: data order dan rincian proses, dari tanggal order sampai proses berjalan.', UNGU],
     acc: ['Accounting', 'Anda mengisi kolom Accounting: Quotation, DP, Tanggal CV, dan Pelunasan.', KUNING],
@@ -174,19 +192,22 @@ export default function ItasReport({ user, profile }) {
         {error && <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-          <button type="button" onClick={() => setFokus('')} aria-pressed={!fokus}
-            className={`text-left rounded-xl border p-3 bg-white hover:border-blue-400 ${!fokus ? 'border-blue-600 ring-1 ring-blue-600' : 'border-slate-200'}`}>
-            <p className="text-xs text-slate-500">{mode === 'jalan' ? 'Order berjalan' : 'Semua order'}</p>
-            <p className="text-2xl font-bold tabular-nums text-slate-800">{orders ? withR.length : '…'}</p>
-          </button>
-          {fokusList.map(([k, f]) => (
-            <button key={k} type="button" onClick={() => setFokus(fokus === k ? '' : k)} aria-pressed={fokus === k}
-              className={`text-left rounded-xl border p-3 bg-white hover:border-blue-400 ${fokus === k ? 'border-blue-600 ring-1 ring-blue-600' : 'border-slate-200'}`}
-              style={f.acc ? { background: '#f5f9ff' } : undefined}>
-              <p className="text-xs text-slate-500">{f.l}</p>
-              <p className="text-2xl font-bold tabular-nums" style={{ color: f.c }}>{orders ? hitung(k) : '…'}</p>
-            </button>
-          ))}
+          {[['', { l: mode === 'jalan' ? 'Order berjalan' : 'Semua order', c: '#1d4ed8', ic: Layers }], ...fokusList].map(([k, f]) => {
+            const on = fokus === k;
+            const n = k ? hitung(k) : withR.length;
+            const Ic = f.ic;
+            return (
+              <button key={k || 'all'} type="button" onClick={() => setFokus(on || !k ? '' : k)} aria-pressed={on}
+                className={`group text-left rounded-xl border bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${on ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-slate-200'}`}>
+                <div className="flex items-center gap-2">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: `${f.c}14`, color: f.c }}><Ic className="h-4 w-4" /></span>
+                  {f.acc && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-slate-400">Accounting</span>}
+                </div>
+                <p className="mt-2 text-[26px] leading-none font-bold tabular-nums" style={{ color: n || !k ? f.c : '#94a3b8' }}>{orders ? n : '…'}</p>
+                <p className="mt-1 text-xs font-medium text-slate-500">{f.l}</p>
+              </button>
+            );
+          })}
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col xl:flex-row gap-3 xl:items-center">
@@ -215,22 +236,22 @@ export default function ItasReport({ user, profile }) {
           </div>
         </div>
 
-        {/* Tabel bergaya Excel */}
-        <div ref={tableRef} className="bg-white rounded-xl border border-slate-200 overflow-hidden scroll-mt-4">
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse text-slate-600">
+        {/* Tabel: kolom sama dengan Excel, sel data order digabung (seperti merge cell) */}
+        <div ref={tableRef} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-4">
+          <div className="overflow-auto max-h-[75vh]">
+            <table className="min-w-full border-separate border-spacing-0 text-slate-600">
               <thead className="sticky top-0 z-[2]">
-                <tr className="text-[11px] font-bold text-left text-slate-800 uppercase tracking-wider">
-                  {KOL.map((k, i) => {
-                    if (k.k === 'dpPay' || k.k === 'lunasPay') return null;
-                    const dua = k.k === 'dpInv' || k.k === 'lunasInv';
-                    const sub = k.k === 'quotTgl' || dua;
-                    return <th key={k.k} colSpan={dua ? 2 : 1} rowSpan={sub ? 1 : 2} className={`border border-[#8ab0ed] px-2.5 py-2`} style={{ background: k.w === 'kuning' ? KUNING : UNGU, minWidth: { tglOrder: 82, perusahaan: 150, customer: 130, noOrder: 78, jenis: 180, tempat: 110, pic: 120, remarks: 200 }[k.k] }}>{k.g}</th>;
-                  })}
+                <tr>
+                  {GRUP.map((g) => (
+                    <th key={g.l} colSpan={g.n} className="px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-r border-[#8ab0ed]" style={{ background: g.acc ? KUNING : UNGU }}>
+                      <span className="inline-flex items-center gap-1.5"><i className={`h-1.5 w-1.5 rounded-full ${g.acc ? 'bg-sky-500' : 'bg-blue-700'}`} />{g.l}</span>
+                    </th>
+                  ))}
                 </tr>
-                <tr className="text-[10.5px] font-bold text-left text-slate-800 uppercase tracking-wider">
-                  {KOL.filter((k) => ['quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay'].includes(k.k)).map((k) => (
-                    <th key={k.k} className="border border-[#8ab0ed] px-2.5 py-1.5" style={{ background: KUNING }}>{k.l}</th>
+                <tr>
+                  {JUDUL.map((j) => (
+                    <th key={j.k} className="px-3 py-2.5 text-left text-[12.5px] font-semibold text-slate-800 whitespace-nowrap border-b-2 border-r border-[#8ab0ed] align-bottom"
+                      style={{ background: j.acc ? KUNING : UNGU, minWidth: j.w }}>{j.l}</th>
                   ))}
                 </tr>
               </thead>
@@ -245,53 +266,66 @@ export default function ItasReport({ user, profile }) {
                 {rows.map((o) => {
                   const r = o._r;
                   const n = (o.proses || []).length;
+                  const span = n + 1;
+                  const gabung = `${cel} bg-white align-top`;
                   return (
                     <React.Fragment key={o.id}>
-                      <tr className="cursor-pointer bg-slate-50 hover:bg-blue-50 border-t-2 border-slate-300" onClick={() => buka(o)}>
-                        <td className={`${td} whitespace-nowrap`}>{fmt(o.tglOrder)}</td>
-                        <td className={`${td} font-medium text-slate-900`}>{o.perusahaan}</td>
-                        <td className={td}>{o.customer}</td>
-                        <td className={`${td} font-semibold text-blue-700`}>
-                          {o.noOrder}
-                          {n > 0 && <div className="mt-1 h-1 rounded-full bg-slate-200 overflow-hidden" title={`${r.selesai}/${n} proses selesai`}><div className={`h-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>}
-                          {n > 0 && <div className="text-[10px] font-normal text-slate-500">{r.selesai}/{n} selesai</div>}
+                      <tr className="cursor-pointer group/o" onClick={() => buka(o)}>
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{fmt(o.tglOrder)}</td>
+                        <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><span className="font-semibold text-slate-900">{o.perusahaan}</span></td>
+                        <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}>{o.customer}</td>
+                        <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}>
+                          <span className="font-semibold text-blue-700 text-[14px]">{o.noOrder}</span>
+                          {n > 0 && <>
+                            <div className="mt-2 h-1.5 w-16 rounded-full bg-slate-200 overflow-hidden"><div className={`h-full rounded-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>
+                            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">{r.selesai}/{n} selesai</div>
+                          </>}
                         </td>
-                        <td className={`${td} whitespace-nowrap`}>{kosongAcc(o.quotTgl)}</td>
-                        <td className={`${td} whitespace-nowrap`}>{kosongAcc(o.dpInv)}</td>
-                        <td className={`${td} whitespace-nowrap`}>{kosongAcc(o.dpPay)}</td>
-                        <td className={td} />
-                        <td className={`${td} font-semibold text-slate-800`}>{o.jenisUtama}</td>
-                        <td className={td} />
-                        <td className={`${td} text-[12px]`}>{okTeks(o.okProses)}</td>
-                        <td className={td} /><td className={td} />
-                        <td className={`${td} text-center`}>
-                          {r.lewat > 0 && <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700 whitespace-nowrap">{r.lewat} lewat target</span>}
-                          {r.beres && <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-green-100 text-green-800">Selesai</span>}
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{kosongAcc(o.quotTgl)}</td>
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{kosongAcc(o.dpInv)}</td>
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{kosongAcc(o.dpPay)}</td>
+                        <td colSpan={9} className={`${cel} border-t-2 border-t-slate-300 bg-slate-50 group-hover/o:bg-blue-50`}>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                            <span className="font-semibold text-slate-900">{o.jenisUtama || <span className="italic font-normal text-slate-400">Jenis proses belum diisi</span>}</span>
+                            {o.okProses && <span className="text-[12px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">{okTeks(o.okProses)}</span>}
+                            {r.lewat > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200">{r.lewat} lewat target</span>}
+                            {r.hariini > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">{r.hariini} target hari ini</span>}
+                            {r.beres && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-green-50 text-green-800 border border-green-200">Semua proses selesai</span>}
+                            {n === 0 && <span className="text-[12px] text-slate-400 italic">Belum ada rincian proses</span>}
+                          </div>
+                          {o.catatan && <p className="mt-1 ml-7 text-[12px] text-slate-500 line-clamp-2 whitespace-pre-line" title={o.catatan}>{o.catatan.replace(/\n/g, ' · ')}</p>}
                         </td>
-                        <td className={td} /><td className={td} />
-                        <td className={`${td} whitespace-nowrap`}>{terisi(o.lunasInv) ? fmt(o.lunasInv) : ''}</td>
-                        <td className={`${td} whitespace-nowrap`}>{terisi(o.lunasPay) ? fmt(o.lunasPay) : ''}</td>
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{terisi(o.lunasInv) ? fmt(o.lunasInv) : ''}</td>
+                        <td rowSpan={span} className={`${gabung} whitespace-nowrap border-t-2 border-t-slate-300`}>{terisi(o.lunasPay) ? fmt(o.lunasPay) : ''}</td>
                       </tr>
-                      {(o.proses || []).map((p) => {
+                      {(o.proses || []).map((p, i) => {
                         const kd = keadaan(p);
-                        const warna = barisBayar(p) ? HIJAU_BAYAR : BIRU_DATA;
+                        const bayar = barisBayar(p);
+                        const w = WARNA[p.warna]?.bg;
                         return (
-                          <tr key={p.id} className="cursor-pointer hover:bg-blue-50" onClick={() => buka(o)}>
-                            <td className={td} /><td className={td} /><td className={td} /><td className={td} />
-                            <td className={td} /><td className={td} /><td className={td} />
-                            <td className={`${td} font-semibold text-center text-[11px] text-slate-700`}>{p.masaBerlaku ? fmt(p.masaBerlaku) : p.hasil ? <>HASIL<br />PROSES</> : ''}</td>
-                            <td className={td} style={{ color: warna, background: WARNA[p.warna]?.bg || undefined }}>{p.jenis}</td>
-                            <td className={td} style={{ color: warna }}>{p.tempat}</td>
-                            <td className={td} style={{ color: warna }}>{p.pic}</td>
-                            <td className={`${td} whitespace-nowrap`} style={{ color: warna }}>{p.tglMasuk ? fmt(p.tglMasuk) : ''}</td>
-                            <td className={`${td} whitespace-nowrap`} style={{ color: warna, background: kd === 'lewat' ? '#fee2e2' : kd === 'hariini' ? '#fef3c7' : undefined }}
-                              title={kd === 'lewat' ? 'Lewat target finish, status belum Selesai' : kd === 'hariini' ? 'Target finish hari ini' : undefined}>
-                              {p.tglFinish ? fmt(p.tglFinish) : ''}{kd === 'lewat' && <span className="ml-1 text-red-600">●</span>}
+                          <tr key={p.id} className="cursor-pointer hover:bg-blue-50/60" onClick={() => buka(o)}>
+                            <td className={`${cel} text-center`}>
+                              {p.masaBerlaku ? <span className="text-[12px] font-semibold text-slate-800 whitespace-nowrap">{fmt(p.masaBerlaku)}</span>
+                                : p.hasil ? <span className="inline-block text-[10px] font-bold leading-tight px-1.5 py-0.5 rounded bg-slate-800 text-white">HASIL<br />PROSES</span> : ''}
                             </td>
-                            <td className={td}>{p.status && <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${{ Selesai: 'bg-green-100 text-green-800 border-green-200', 'Dalam proses': 'bg-blue-100 text-blue-800 border-blue-200', Pending: 'bg-amber-100 text-amber-800 border-amber-200', Ditolak: 'bg-red-100 text-red-800 border-red-200' }[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>}</td>
-                            <td className={`${td} min-w-[12rem] max-w-[18rem]`} style={{ color: MERAH_REMARK }}><div className="line-clamp-4 whitespace-pre-line" title={p.remarks}>{p.remarks}</div></td>
-                            <td className={`${td} whitespace-nowrap`}>{terisi(o.cv?.[p.id]) ? fmt(o.cv[p.id]) : barisBayar(p) && bolehKuning(peran) ? <span className="text-[11px] text-amber-700">perlu CV</span> : ''}</td>
-                            <td className={td} /><td className={td} />
+                            <td className={cel} style={w ? { background: w, boxShadow: 'inset 3px 0 0 rgba(0,0,0,.12)' } : undefined}>
+                              <span className="inline-flex items-start gap-2">
+                                <span className="mt-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white/80 border border-slate-300 text-[10px] font-semibold text-slate-500">{i + 1}</span>
+                                <span className={bayar ? 'text-green-700 font-medium' : 'text-slate-800'}>{p.jenis}</span>
+                              </span>
+                            </td>
+                            <td className={cel}><span className={bayar ? 'text-green-700' : ''}>{p.tempat}</span></td>
+                            <td className={cel}>{p.pic}</td>
+                            <td className={`${cel} whitespace-nowrap`}>{p.tglMasuk ? fmt(p.tglMasuk) : ''}</td>
+                            <td className={`${cel} whitespace-nowrap`}>
+                              {p.tglFinish && (kd === 'lewat' ? <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-50 text-red-700 font-medium" title="Lewat target finish, status belum Selesai"><AlarmClock className="h-3.5 w-3.5" />{fmt(p.tglFinish)}</span>
+                                : kd === 'hariini' ? <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 font-medium" title="Target finish hari ini"><CalendarClock className="h-3.5 w-3.5" />{fmt(p.tglFinish)}</span>
+                                : fmt(p.tglFinish))}
+                            </td>
+                            <td className={cel}>{p.status && <span className={`inline-block px-2 py-0.5 rounded-full text-[11.5px] font-medium border whitespace-nowrap ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>}</td>
+                            <td className={`${cel} min-w-[14rem] max-w-[20rem]`}><div className="line-clamp-3 text-[12.5px] whitespace-pre-line" title={p.remarks}>{p.remarks}</div></td>
+                            <td className={`${cel} whitespace-nowrap`} style={{ background: '#f5f9ff' }}>{terisi(o.cv?.[p.id]) ? fmt(o.cv[p.id]) : bayar && bolehKuning(peran) ? <span className="text-[11px] font-medium text-amber-700">perlu CV</span> : ''}</td>
                           </tr>
                         );
                       })}
@@ -348,7 +382,7 @@ function ImporItas({ open, onClose, user, profile }) {
         <div className="fixed inset-0 bg-slate-900/50" onClick={tutup} />
         <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg">
           <div className="px-6 py-4 border-b border-slate-100 flex justify-between">
-            <div><h3 className="text-lg font-semibold">Impor Daily Report ITAS</h3><p className="text-sm text-slate-500">Format sama dengan file TEST DAILY: baris order lalu baris rincian proses.</p></div>
+            <div><h3 className="text-lg font-semibold">Impor Daily Report ITAS</h3><p className="text-sm text-slate-500">Format TEST DAILY atau laporan per perusahaan (mis. TSPMFF).</p></div>
             <button type="button" onClick={tutup} aria-label="Tutup" className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
           </div>
           <div className="px-6 py-5 space-y-4 bg-slate-50 rounded-b-xl">
@@ -358,7 +392,7 @@ function ImporItas({ open, onClose, user, profile }) {
               <div className="flex justify-end"><button type="button" disabled={!file || busy} onClick={baca} className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md disabled:opacity-50">{busy ? 'Membaca…' : 'Baca file'}</button></div>
             </>}
             {hasil && !selesai && <>
-              <p className="text-sm text-slate-700">Ditemukan <strong>{hasil.orders.length}</strong> order dengan <strong>{hasil.barisProses}</strong> baris proses di sheet “{hasil.sheet}”. Order dengan No Order yang sama akan diganti dengan isi file.</p>
+              <p className="text-sm text-slate-700">Ditemukan <strong>{hasil.orders.length}</strong> order dengan <strong>{hasil.barisProses}</strong> baris proses di sheet “{hasil.sheet}”{hasil.format === 'perusahaan' ? ' (format laporan per perusahaan)' : ''}. Order yang sudah ada dengan nomor yang sama akan diganti dengan isi file.</p>
               {hasil.catatan.length > 0 && (
                 <details className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
                   <summary className="cursor-pointer font-medium flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" />{hasil.catatan.length} catatan</summary>

@@ -107,6 +107,10 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                 {tUngu('noOrder', 'No order', 'text', <input className="inp" value={o.noOrder} onChange={(e) => set('noOrder')(e.target.value)} placeholder="Contoh: 86261" disabled={editing} title={editing ? 'No order tidak bisa diubah setelah disimpan' : ''} />)}
                 {tUngu('jenisUtama', 'Jenis proses (judul order)', 'text', <Combobox value={o.jenisUtama} onChange={set('jenisUtama')} options={opsi.jenisUtama} placeholder="Mis. ITAS Baru (12 bulan) - Dewi" />)}
                 {tUngu('okProses', 'OK proses (tampil di kolom PIC)', 'date', <DateOrText value={o.okProses} onChange={set('okProses')} quick={qTgl} />)}
+                <div className="sm:col-span-2 lg:col-span-3"><Label>Catatan order</Label>
+                  {ungu ? <textarea className="inp" rows={2} value={o.catatan || ''} onChange={(e) => set('catatan')(e.target.value)} placeholder="Mis. PIC Woori : Ms. …, Request: …, Alamat : …, Jabatan : …" />
+                    : <Kotak><span className="whitespace-pre-line">{o.catatan || <span className="text-slate-400 italic">tidak ada</span>}</span></Kotak>}
+                </div>
               </div>
             </section>
 

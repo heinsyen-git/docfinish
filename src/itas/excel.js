@@ -38,6 +38,20 @@ function tanggal(v) {
   if (m) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
   return s;
 }
+/** Cari tanggal di dalam teks: "12 Maret 2025", "30 Mar 26", "04NOV25", "16/5/25". Hasil ISO atau ''. */
+export function tglDalamTeks(t) {
+  const s = String(t || '');
+  let m = /(\d{1,2})\s*([A-Za-z]{3,})\.?\s*'?(\d{4}|\d{2})\b/.exec(s);
+  if (m) {
+    const k = m[2].toLowerCase();
+    const bl = BULAN_ID[k] || MON[k.slice(0, 3)];
+    if (bl && +m[1] >= 1 && +m[1] <= 31) return `${m[3].length === 2 ? 2000 + +m[3] : m[3]}-${pad(bl)}-${pad(+m[1])}`;
+  }
+  m = /\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(s);
+  if (m) return `${m[3].length === 2 ? 2000 + +m[3] : m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  return '';
+}
+
 /** "*OK Proses 1 Desember 2026" → 2026-12-01 (kalau tidak terbaca, teks disimpan apa adanya) */
 export function bacaOk(v) {
   const r = raw(v);
@@ -92,6 +106,10 @@ export async function bacaItasExcel(buffer) {
     }
     if (ws) break;
   }
+  if (!ws) {
+    const alt = await bacaFormatPerusahaan(wb);
+    if (alt) return alt;
+  }
   if (!ws) throw new Error('Judul kolom tidak ditemukan. Pastikan ada kolom "NO ORDER" dan "JENIS PROSES" seperti template.');
   const c = {
     ...col,
@@ -120,7 +138,7 @@ export async function bacaItasExcel(buffer) {
     kosongBeruntun = 0;
     if (adaHead) {
       cur = {
-        ...head, jenisUtama: p.jenis, okProses: bacaOk(row.getCell(c.pic).value), ...acc, proses: [], cv: {}, sumber: r,
+        ...head, jenisUtama: p.jenis, okProses: bacaOk(row.getCell(c.pic).value), ...acc, proses: [], cv: {}, sumber: r, catatan: p.remarks,
       };
       if (!cur.noOrder) catatan.push(`Baris ${r}: No Order kosong.`);
       orders.push(cur);
@@ -145,10 +163,149 @@ export async function bacaItasExcel(buffer) {
     o.periode = periodeDari(o.tglOrder);
     o.selesai = ringkas(o).beres;
   });
-  const hit = {};
-  orders.forEach((o) => { hit[o.id] = (hit[o.id] || 0) + 1; });
-  Object.entries(hit).filter(([, n]) => n > 1).forEach(([id, n]) => catatan.push(`No Order "${orders.find((o) => o.id === id).noOrder}" muncul ${n}x — yang terakhir dipakai.`));
+  idUnik(orders, catatan);
   return { orders, catatan, sheet: ws.name, barisProses: orders.reduce((a, o) => a + o.proses.length, 0) };
+}
+
+// No Order yang sama untuk beberapa order (mis. ITAS + EPO + Mutasi Paspor): simpan terpisah dengan akhiran -2, -3 …
+function idUnik(orders, catatan) {
+  const hit = {};
+  const dobel = new Set();
+  orders.forEach((o) => {
+    hit[o.id] = (hit[o.id] || 0) + 1;
+    if (hit[o.id] > 1) { dobel.add(o.noOrder); o.id = `${o.id}-${hit[o.id]}`; }
+  });
+  if (dobel.size) catatan.push(`${dobel.size} No Order dipakai lebih dari satu order (mis. ${[...dobel].slice(0, 3).join(', ')}). Masing-masing disimpan sebagai order terpisah.`);
+}
+
+/**
+ * Format laporan per perusahaan (mis. sheet TSPMFF): kolom COMPANY NAME/SPONSOR, NAME, NO ORDER, MASA BERLAKU,
+ * ORDER ITEM, INSTASI, PIC, TGL. DOK MASUK, TGL. FINISH, STATUS, REMARK, INVOICE, TGL CV, TGL CV, TGL, DOC DIANTAR.
+ * Tanggal order diambil dari teks order item ("ITAS Baru - Nanda 6 Maret 2025").
+ */
+async function bacaFormatPerusahaan(wb) {
+  const LBL = {
+    'company name/sponsor': 'perusahaan', 'company name': 'perusahaan', name: 'customer', 'customer name': 'customer', 'no order': 'noOrder',
+    'masa berlaku': 'masaBerlaku', 'order item': 'jenis', instasi: 'tempat', instansi: 'tempat', 'processing place': 'tempat', pic: 'pic',
+    'tgl. dok masuk': 'tglMasuk', 'tgl dok masuk': 'tglMasuk', 'tgl. finish': 'tglFinish', 'tgl finish': 'tglFinish', status: 'status',
+    remark: 'remark', remarks: 'remark', invoice: 'invoice', 'tgl cv': 'cv', tgl: 'tgl', 'doc diantar': 'diantar',
+  };
+  const orders = []; const catatan = []; const sheets = [];
+  for (const ws of wb.worksheets) {
+    let hr = 0; const c = {};
+    for (let r = 1; r <= Math.min(15, ws.rowCount) && !hr; r++) {
+      const m = {};
+      ws.getRow(r).eachCell((cell, i) => {
+        const k = LBL[teks(cell.value).toLowerCase().replace(/\s+/g, ' ')];
+        if (!k) return;
+        if (k === 'cv' && m.cv) m.cv2 = i; else if (!(k in m)) m[k] = i;
+      });
+      if (m.noOrder && m.jenis && m.tempat) { hr = r; Object.assign(c, m); }
+    }
+    if (!hr) continue;
+    sheets.push(ws.name);
+    const v = (row, k) => (c[k] ? teks(row.getCell(c[k]).value) : '');
+    const raw0 = (row, k) => (c[k] ? raw(row.getCell(c[k]).value) : null);
+    const tgl = (row, k) => (c[k] ? tanggal(row.getCell(c[k]).value) : '');
+    const isIso = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x);
+    let cur = null; let kosong = 0;
+    const catat = (t) => { if (cur && t) cur._cat.push(t); };
+    const tambahInvoice = (t) => {
+      if (!cur || !t) return;
+      if (!cur._inv.includes(t)) cur._inv.push(t);
+      if (/lunas/i.test(t)) { const d = tglDalamTeks(t.replace(/(\d{1,2})([A-Za-z]{3})(\d{2})/, '$1 $2 $3')); if (d) cur.lunasPay = d; }
+    };
+    for (let r = hr + 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const d = {
+        perusahaan: v(row, 'perusahaan'), customer: v(row, 'customer'), noOrder: v(row, 'noOrder'), jenis: v(row, 'jenis'),
+        tempat: v(row, 'tempat'), pic: v(row, 'pic'), status: v(row, 'status'), remark: v(row, 'remark'), invoice: v(row, 'invoice'),
+        diantar: v(row, 'diantar'),
+      };
+      const mbRaw = raw0(row, 'masaBerlaku'); const mb = tgl(row, 'masaBerlaku');
+      const masuk = tgl(row, 'tglMasuk'); const fin = tgl(row, 'tglFinish');
+      const cv1 = tgl(row, 'cv'); const cv2 = tgl(row, 'cv2'); const tgl3 = tgl(row, 'tgl');
+      const ada = Object.values(d).some(Boolean) || mb || masuk || fin || cv1 || cv2 || tgl3;
+      if (!ada) { if (++kosong > 200) break; continue; }
+      kosong = 0;
+      const catatanSel = (x) => x && /^\*|^note|^\[|rencana|akan pergi|cancel/i.test(x);
+      if (/^no\.? order$/i.test(d.noOrder)) continue; // baris kedua judul (sel gabung)
+      if (d.noOrder) {
+        // Baris judul order
+        const tOrder = tglDalamTeks(d.jenis);
+        cur = {
+          tglOrder: tOrder, perusahaan: d.perusahaan, customer: d.customer, noOrder: d.noOrder, jenisUtama: d.jenis, okProses: '',
+          quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {}, sumber: r, _cat: [], _inv: [],
+        };
+        if (!tOrder) catatan.push(`Baris ${r} (${d.noOrder}): tanggal order tidak ditemukan di "${d.jenis}".`);
+        orders.push(cur);
+        // "*OK Proses" bisa ada di kolom INSTASI atau PIC; catatan lain dari kolom berikutnya
+        [d.tempat, d.pic].forEach((x) => { if (/ok\s*proses/i.test(x)) cur.okProses = x.replace(/\s+/g, ' ').replace(/^\*\s*/, '*'); });
+        const tempatAsli = d.tempat && !/ok\s*proses/i.test(d.tempat) && !catatanSel(d.tempat);
+        const picAsli = d.pic && !/ok\s*proses/i.test(d.pic) && !catatanSel(d.pic);
+        [d.tempat, d.pic].filter((x) => x && !/ok\s*proses/i.test(x) && catatanSel(x)).forEach(catat);
+        [c.tglMasuk, c.tglFinish].forEach((ci) => { const x = teks(row.getCell(ci).value); if (x && !isIso(tanggal(row.getCell(ci).value)) && !/^finish/i.test(x)) catat(x); });
+        [d.status, d.remark].forEach(catat);
+        tambahInvoice(d.invoice);
+        if (mbRaw !== null && mbRaw !== '' && !isIso(mb)) catat(`Masa berlaku: ${teks(mbRaw)}`);
+        // Order satu langkah: proses tercatat di baris judul yang sama
+        if (tempatAsli && (picAsli || isIso(masuk) || fin)) {
+          d.jenis = d.jenis.replace(/\s+-\s+.*$/, '').trim();
+          d.status = ''; d.remark = ''; d.invoice = '';
+        } else continue;
+      }
+      if (!cur) { catatan.push(`Baris ${r} dilewati: belum ada baris order di atasnya.`); continue; }
+      // Judul order kadang ada di baris berikutnya (kolom ORDER ITEM baris judul kosong)
+      if (!cur.jenisUtama && cur.proses.length === 0 && d.jenis && tglDalamTeks(d.jenis) && (!d.tempat || /ok\s*proses/i.test(d.tempat) || /ok\s*proses/i.test(d.pic))) {
+        cur.jenisUtama = d.jenis; cur.tglOrder = tglDalamTeks(d.jenis);
+        [d.tempat, d.pic].forEach((x) => { if (/ok\s*proses/i.test(x)) cur.okProses = x.replace(/\s+/g, ' ').replace(/^\*\s*/, '*'); else if (x) catat(x); });
+        const mt = teks(row.getCell(c.tglMasuk).value); if (mt) catat(mt);
+        [d.status, d.remark].forEach(catat);
+        const i = catatan.findIndex((x) => x.includes(`(${cur.noOrder})`)); if (i >= 0) catatan.splice(i, 1);
+        continue;
+      }
+      // Keterangan: "PIC Woori : …", "Request: …", "Alamat : …", "Jabatan : …"
+      if (d.perusahaan && !d.noOrder) catat(d.perusahaan);
+      if (d.customer && !d.noOrder) catat(d.customer);
+      const barisProses = d.jenis && (d.tempat || d.pic || masuk || fin || cv1);
+      if (!barisProses) { if (d.jenis) catat(d.jenis); tambahInvoice(d.invoice); continue; }
+      // TGL. FINISH: "Finished 20 Mar 25" / "Finish by sistem" = selesai; tanggal saja = target
+      const finTeks = teks(row.getCell(c.tglFinish).value);
+      let status = ''; let tglFinish = ''; const cat = [];
+      if (/^(finish|finsih|by sistem)/i.test(finTeks)) { status = 'Selesai'; tglFinish = tglDalamTeks(finTeks); }
+      else if (isIso(fin)) tglFinish = fin;
+      else if (finTeks) { cat.push(finTeks); if (/dionline|online|proses/i.test(finTeks)) status = 'Dalam proses'; }
+      if (/^dalam proses$/i.test(d.status)) { status = status || 'Dalam proses'; d.status = ''; }
+      if (/cancel/i.test(teks(row.getCell(c.tglMasuk).value))) status = 'Ditolak';
+      const masukTeks = teks(row.getCell(c.tglMasuk).value);
+      if (masukTeks && !isIso(masuk)) cat.push(masukTeks);
+      const id = rowId();
+      cur.proses.push({
+        id, hasil: (mbRaw !== null && mbRaw !== '') || false, masaBerlaku: isIso(mb) ? mb : (mbRaw ? teks(mbRaw).slice(0, 60) : ''),
+        jenis: d.jenis, tempat: d.tempat, pic: d.pic, tglMasuk: isIso(masuk) ? masuk : '', tglFinish, status,
+        remarks: [...cat, d.status, d.remark].filter(Boolean).join('\n'), warna: warnaSel(row.getCell(c.jenis)),
+      });
+      const cvTeks = [cv1, cv2, tgl3].filter(Boolean);
+      if (cvTeks.length) cur.cv[id] = cvTeks.map((x) => (isIso(x) ? x : x)).join(' · ').slice(0, 60);
+      if (cvTeks.length && !isIso(cvTeks[0])) cur.cv[id] = cvTeks.join(' · ').slice(0, 60);
+      else if (cvTeks.length) cur.cv[id] = cvTeks[0];
+      tambahInvoice(d.invoice);
+      if (d.diantar) catat(`Doc diantar: ${d.diantar}`);
+    }
+  }
+  if (!sheets.length) return null;
+  const rapiStatus = (o) => o.proses.forEach((p) => { if (!p.status && p.tglFinish && p.tglFinish < new Date().toISOString().slice(0, 10) && /finish/i.test(p.remarks)) p.status = 'Selesai'; });
+  orders.forEach((o) => {
+    rapiStatus(o);
+    o.catatan = o._cat.join('\n').slice(0, 2000);
+    o.lunasInv = o._inv.join(' · ').slice(0, 60);
+    delete o._cat; delete o._inv;
+    o.id = orderId(o.noOrder) || `i_baris-${o.sumber}`;
+    o.periode = periodeDari(o.tglOrder);
+    o.selesai = ringkas(o).beres;
+  });
+  idUnik(orders, catatan);
+  return { orders, catatan, sheet: sheets.join(', '), barisProses: orders.reduce((a, o) => a + o.proses.length, 0), format: 'perusahaan' };
 }
 
 /** Buat file Excel dengan tampilan sama seperti template (ungu = Tim Info, kuning = Accounting). */
@@ -196,7 +353,7 @@ export async function bukuItasExcel(orders) {
   orders.forEach((o) => {
     const acc = (v) => (terisi(v) ? tgl(v) : '00-00-00');
     const head = [tgl(o.tglOrder), o.perusahaan, o.customer, o.noOrder && /^\d+$/.test(o.noOrder) ? +o.noOrder : o.noOrder,
-      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), null, o.jenisUtama || null, null, okTeks(o.okProses), null, null, null, null, null,
+      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), null, o.jenisUtama || null, null, okTeks(o.okProses), null, null, null, o.catatan || null, null,
       tgl(o.lunasInv), tgl(o.lunasPay)];
     head.forEach((v, i) => tulis(r, i + 1, v, { bold: true, ...([1, 2, 3].includes(i) ? biru : {}) }, { align: { horizontal: i < 8 ? 'center' : 'left' } }));
     ws.getRow(r).height = 36;

@@ -35,7 +35,7 @@ export const KOL = [
 ];
 
 // Kolom judul order milik Tim Info dan Accounting (disimpan di dokumen order)
-export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'jenisUtama', 'okProses'];
+export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'jenisUtama', 'okProses', 'catatan'];
 export const HEAD_ACC = ['quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay'];
 // Kolom baris rincian proses (semua milik Tim Info). Tanggal CV per baris milik Accounting (peta cv).
 export const ROW_FIELDS = ['id', 'hasil', 'masaBerlaku', 'jenis', 'tempat', 'pic', 'tglMasuk', 'tglFinish', 'status', 'remarks', 'warna'];
@@ -80,7 +80,7 @@ export const barisKosong = (p = {}) => ({
   id: rowId(), hasil: false, masaBerlaku: '', jenis: '', tempat: '', pic: '', tglMasuk: '', tglFinish: '', status: '', remarks: '', warna: '', ...p,
 });
 export const emptyItas = () => ({
-  tglOrder: '', perusahaan: '', customer: '', noOrder: '', jenisUtama: '', okProses: '',
+  tglOrder: '', perusahaan: '', customer: '', noOrder: '', jenisUtama: '', okProses: '', catatan: '',
   quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {},
 });
 
@@ -143,6 +143,7 @@ export function bersihkan(o) {
   const s = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const d = {};
   HEAD_INFO.forEach((k) => { d[k] = s(o[k]); });
+  d.catatan = String(o.catatan ?? '').trim().slice(0, 2000); // boleh beberapa baris
   HEAD_ACC.forEach((k) => { d[k] = s(o[k], 60); });
   d.proses = (o.proses || []).slice(0, 80).map((r) => ({
     id: s(r.id, 40) || rowId(), hasil: !!r.hasil, masaBerlaku: s(r.masaBerlaku, 60), jenis: s(r.jenis), tempat: s(r.tempat),
