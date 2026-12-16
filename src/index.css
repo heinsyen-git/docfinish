@@ -1,6 +1,16 @@
+/* Font Plus Jakarta Sans disimpan di dalam aplikasi */
+@import '@fontsource-variable/plus-jakarta-sans';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Ukuran huruf dasar sedikit lebih besar (semua ukuran rem ikut membesar) */
+@layer base {
+  html { font-size: 16.5px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { line-height: 1.55; color: #1e293b; letter-spacing: 0.01em; word-spacing: 0.1em; }
+  h1, h2, h3, .tracking-tight { letter-spacing: 0 !important; }
+}
 
 @layer components {
   .inp {

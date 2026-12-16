@@ -24,18 +24,18 @@ function SelAcc({ o, jenis, cetak }) {
   const multi = t.length > 1;
   return t.map((x, i) => (
     <div key={x.id} className={i ? 'mt-1.5 pt-1.5 border-t border-dashed border-slate-200' : ''}>
-      {multi && <div className="text-[10.5px] text-slate-500 truncate" title={x.proses}>{i + 1}. {x.proses || '—'}</div>}
+      {multi && <div className="text-[12px] text-slate-500 truncate" title={x.proses}>{i + 1}. {x.proses || '—'}</div>}
       {jenis === 'quot' && <div className="whitespace-nowrap">{tglAcc(x.quotTgl)}</div>}
       {jenis === 'dp' && <>
         <div className="whitespace-nowrap" title="Invoice">{tglAcc(x.invTgl)}</div>
-        {x.invNominal > 0 && <div className="font-semibold text-slate-800 tabular-nums text-[11.5px]" title={`Total invoice ${rupiah(x.invNominal)}`}>{angkaRp(x.invNominal)}</div>}
+        {x.invNominal > 0 && <div className="font-semibold text-slate-800 tabular-nums text-[13px]" title={`Total invoice ${rupiah(x.invNominal)}`}>{angkaRp(x.invNominal)}</div>}
         <div className="whitespace-nowrap text-slate-500" title="Payment date">{tglAcc(x.dpTgl)}</div>
-        {x.dpNominal > 0 && x.dpTgl !== 'Tidak perlu' && <div className="text-slate-600 tabular-nums text-[11.5px]" title={`Nominal payment ${rupiah(x.dpNominal)}`}>{angkaRp(x.dpNominal)}</div>}
+        {x.dpNominal > 0 && x.dpTgl !== 'Tidak perlu' && <div className="text-slate-600 tabular-nums text-[13px]" title={`Nominal payment ${rupiah(x.dpNominal)}`}>{angkaRp(x.dpNominal)}</div>}
       </>}
       {jenis === 'lunas' && <>
         <div className="whitespace-nowrap" title="Kirim inv. pelunasan">{terisi(x.lunasInvTgl) ? fmt(x.lunasInvTgl) : '—'}</div>
-        {x.invNominal > 0 && !terisi(x.lunasTgl) && <div className="text-amber-700 font-semibold tabular-nums text-[11.5px]" title={`Sisa ${rupiah(sisaTagihan(x))}`}>Sisa<br />{angkaRp(sisaTagihan(x))}</div>}
-        {terisi(x.lunasTgl) ? <div className="whitespace-nowrap"><span className="inline-block rounded bg-green-600 px-1.5 text-[10.5px] font-bold text-white">LUNAS</span> {fmt(x.lunasTgl)}</div> : <div className="text-slate-400">belum lunas</div>}
+        {x.invNominal > 0 && !terisi(x.lunasTgl) && <div className="text-amber-700 font-semibold tabular-nums text-[13px]" title={`Sisa ${rupiah(sisaTagihan(x))}`}>Sisa<br />{angkaRp(sisaTagihan(x))}</div>}
+        {terisi(x.lunasTgl) ? <div className="whitespace-nowrap"><span className="inline-block rounded bg-green-600 px-1.5 text-[12px] font-bold text-white">LUNAS</span> {fmt(x.lunasTgl)}</div> : <div className="text-slate-400">belum lunas</div>}
       </>}
     </div>
   ));
@@ -57,13 +57,13 @@ function S({ t }) {
   return <>{out}</>;
 }
 const barisCocok = (p, q) => !!q && [p.jenis, p.tempat, p.pic, p.remarks, p.status].some((v) => cocok(v, q));
-const cel = 'px-1.5 py-2 text-[12px] leading-snug border-b border-r border-slate-200 align-top overflow-hidden break-words';
+const cel = 'px-1 py-2 text-[13px] leading-snug border-b border-r border-slate-200 align-top overflow-hidden break-words';
 // Judul kolom (urutan sama dengan Excel), ditulis rapi agar mudah dibaca
 const JUDUL = [
   { k: 'tglOrder', l: 'Tgl Order', w: 6 }, { k: 'perusahaan', l: 'Company', w: 8.5 }, { k: 'customer', l: 'Customer', w: 6.5 }, { k: 'noOrder', l: 'No Order', w: 5 },
   { k: 'quotTgl', l: 'Quotation', w: 6, acc: true }, { k: 'dp', l: 'DP (Inv / Pay)', w: 6, acc: true },
-  { k: 'masaBerlaku', l: 'Masa Berlaku', w: 6 }, { k: 'jenis', l: 'Jenis Proses', w: 10 }, { k: 'tempat', l: 'Processing Place', w: 6.5 }, { k: 'pic', l: 'PIC', w: 4.5 },
-  { k: 'tglMasuk', l: 'Tgl Dok Masuk', w: 6 }, { k: 'tglFinish', l: 'Tgl Dok Finish', w: 6.5 }, { k: 'status', l: 'Status', w: 5.5 }, { k: 'remarks', l: 'Remarks', w: 5 },
+  { k: 'masaBerlaku', l: 'Masa Berlaku', w: 6.5 }, { k: 'jenis', l: 'Jenis Proses', w: 10 }, { k: 'tempat', l: 'Processing Place', w: 6.5 }, { k: 'pic', l: 'PIC', w: 4.5 },
+  { k: 'tglMasuk', l: 'Tgl Dok Masuk', w: 6 }, { k: 'tglFinish', l: 'Tgl Dok Finish', w: 6.5 }, { k: 'status', l: 'Status', w: 5.5 }, { k: 'remarks', l: 'Remarks', w: 4.5 },
   { k: 'cv', l: 'Tgl CV', w: 6 }, { k: 'lunas', l: 'Pelunasan (Inv / Pay)', w: 6, acc: true },
 ];
 const GRUP = [
@@ -73,7 +73,7 @@ const STATUS_CLS = {
   Selesai: 'bg-green-50 text-green-700 border-green-200', 'Dalam proses': 'bg-blue-50 text-blue-700 border-blue-200',
   Pending: 'bg-amber-50 text-amber-800 border-amber-200', Ditolak: 'bg-red-50 text-red-700 border-red-200', 'Belum proses': 'bg-slate-50 text-slate-600 border-slate-200',
 };
-const kosongAcc = (v) => (terisi(v) ? (v === 'Tidak perlu' ? <span className="text-[11px] text-slate-400">Tidak perlu</span> : fmt(v)) : <span className="text-slate-300 tabular-nums">00-00-00</span>);
+const kosongAcc = (v) => (terisi(v) ? (v === 'Tidak perlu' ? <span className="text-[12.5px] text-slate-400">Tidak perlu</span> : fmt(v)) : <span className="text-slate-300 tabular-nums">00-00-00</span>);
 
 export default function ItasReport({ user, profile, akses }) {
   const isAdmin = profile?.role === 'admin';
@@ -269,9 +269,9 @@ export default function ItasReport({ user, profile, akses }) {
                 className={`group text-left rounded-xl border bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${on ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-slate-200'}`}>
                 <div className="flex items-center gap-2">
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: `${f.c}14`, color: f.c }}><Ic className="h-4 w-4" /></span>
-                  {f.acc && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tugas Accounting</span>}
+                  {f.acc && <span className="ml-auto text-[11.5px] font-semibold uppercase tracking-wide text-slate-400">Tugas Accounting</span>}
                 </div>
-                <p className="mt-2 text-[26px] leading-none font-bold tabular-nums" style={{ color: n || !k ? f.c : '#94a3b8' }}>{orders ? n : '…'}</p>
+                <p className="mt-2 text-[28px] leading-none font-bold tabular-nums" style={{ color: n || !k ? f.c : '#94a3b8' }}>{orders ? n : '…'}</p>
                 <p className="mt-1 text-xs font-medium text-slate-500">{f.l}</p>
               </button>
             );
@@ -314,26 +314,26 @@ export default function ItasReport({ user, profile, akses }) {
         <div id="laporan-cetak" ref={tableRef} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-4">
           <div className="flex flex-wrap items-end justify-between gap-2 px-4 py-3 border-b border-slate-200">
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-slate-500">WOORI CONSULTING · TEAM ITAS</p>
+              <p className="text-[12.5px] font-semibold tracking-wider text-slate-500">WOORI CONSULTING · TEAM ITAS</p>
               <h2 className="text-lg font-bold text-slate-900 leading-tight">DAILY REPORT TEAM ITAS</h2>
               <p className="text-sm text-slate-600">{judulLaporan} · {filtered.length} order</p>
             </div>
             <p className="text-xs text-slate-500 text-right">Dicetak {new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}<br />oleh {profile?.nama || '-'}</p>
           </div>
           <div className="overflow-auto max-h-[75vh] cetak-lepas print:hidden">
-            <table className="w-full min-w-[1260px] table-fixed border-separate border-spacing-0 text-slate-600">
+            <table className="w-full min-w-[1380px] table-fixed border-separate border-spacing-0 text-slate-600">
               <colgroup>{JUDUL.map((j) => <col key={j.k} className={`c-${j.k}`} style={{ width: `${j.w}%` }} />)}</colgroup>
               <thead className="sticky top-0 z-[2]">
                 <tr>
                   {GRUP.map((g) => (
-                    <th key={g.l} colSpan={g.n} className="px-2 py-1.5 text-left text-[10.5px] font-semibold uppercase tracking-wider text-slate-600 border-b border-r border-[#8ab0ed] truncate" style={{ background: g.acc ? KUNING : UNGU }}>
+                    <th key={g.l} colSpan={g.n} className="px-2 py-1.5 text-left text-[12px] font-semibold uppercase tracking-wider text-slate-600 border-b border-r border-[#8ab0ed] truncate" style={{ background: g.acc ? KUNING : UNGU }}>
                       <span className="inline-flex items-center gap-1.5"><i className={`h-1.5 w-1.5 rounded-full ${g.acc ? 'bg-sky-500' : 'bg-blue-700'}`} />{g.l}</span>
                     </th>
                   ))}
                 </tr>
                 <tr>
                   {JUDUL.map((j) => (
-                    <th key={j.k} className="px-1.5 py-2 text-left text-[11.5px] font-semibold leading-tight text-slate-800 border-b-2 border-r border-[#8ab0ed] align-bottom"
+                    <th key={j.k} className="px-1.5 py-2 text-left text-[13px] font-semibold leading-tight text-slate-800 border-b-2 border-r border-[#8ab0ed] align-bottom"
                       style={{ background: j.acc ? KUNING : UNGU }}>{j.l}</th>
                   ))}
                 </tr>
@@ -359,10 +359,10 @@ export default function ItasReport({ user, profile, akses }) {
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><span className="font-semibold text-slate-900"><S t={o.perusahaan} /></span></td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><S t={o.customer} /></td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}>
-                          <span className="font-semibold text-blue-700 text-[13px] break-all"><S t={o.noOrder} /></span>
+                          <span className="font-semibold text-blue-700 text-[14.5px] break-all"><S t={o.noOrder} /></span>
                           {n > 0 && <>
                             <div className="mt-2 h-1.5 w-full max-w-16 rounded-full bg-slate-200 overflow-hidden"><div className={`h-full rounded-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>
-                            <div className="mt-1 text-[11px] text-slate-500 tabular-nums">{r.selesai}/{n} selesai</div>
+                            <div className="mt-1 text-[12.5px] text-slate-500 tabular-nums">{r.selesai}/{n} selesai</div>
                           </>}
                         </td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><SelAcc o={o} jenis="quot" /></td>
@@ -371,14 +371,14 @@ export default function ItasReport({ user, profile, akses }) {
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <ChevronRight className="h-4 w-4 text-slate-400" />
                             <span className="font-semibold text-slate-900">{o.jenisUtama ? <S t={o.jenisUtama} /> : <span className="italic font-normal text-slate-400">Jenis proses belum diisi</span>}</span>
-                            {penerimaOrder(o) && <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800" title="Penerima order (PIC ITAS)"><User className="h-3 w-3" />Diterima <b><S t={penerimaOrder(o)} /></b></span>}
-                            {o.okProses && <span className="text-[12px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">{okTeks(o.okProses)}</span>}
-                            {r.lewat > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200">{r.lewat} lewat target</span>}
-                            {r.hariini > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">{r.hariini} selesai hari ini</span>}
-                            {r.beres && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-green-50 text-green-800 border border-green-200">Order selesai</span>}
-                            {n === 0 && <span className="text-[12px] text-slate-400 italic">Belum ada rincian proses</span>}
+                            {penerimaOrder(o) && <span className="inline-flex items-center gap-1 text-[13.5px] px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800" title="Penerima order (PIC ITAS)"><User className="h-3 w-3" />Diterima <b><S t={penerimaOrder(o)} /></b></span>}
+                            {o.okProses && <span className="text-[13.5px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">{okTeks(o.okProses)}</span>}
+                            {r.lewat > 0 && <span className="text-[12.5px] font-semibold px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200">{r.lewat} lewat target</span>}
+                            {r.hariini > 0 && <span className="text-[12.5px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">{r.hariini} selesai hari ini</span>}
+                            {r.beres && <span className="text-[12.5px] font-semibold px-2 py-0.5 rounded-md bg-green-50 text-green-800 border border-green-200">Order selesai</span>}
+                            {n === 0 && <span className="text-[13.5px] text-slate-400 italic">Belum ada rincian proses</span>}
                           </div>
-                          {o.catatan && <p className="mt-1 ml-7 text-[12px] text-slate-500 line-clamp-2 whitespace-pre-line" title={o.catatan}><S t={o.catatan.replace(/\n/g, ' · ')} /></p>}
+                          {o.catatan && <p className="mt-1 ml-7 text-[13.5px] text-slate-500 line-clamp-2 whitespace-pre-line" title={o.catatan}><S t={o.catatan.replace(/\n/g, ' · ')} /></p>}
                         </td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><SelAcc o={o} jenis="lunas" /></td>
                       </tr>
@@ -389,12 +389,12 @@ export default function ItasReport({ user, profile, akses }) {
                         return (
                           <tr key={p.id} className={`cursor-pointer hover:bg-blue-50/60 ${barisCocok(p, cariQ) ? 'bg-yellow-50' : ''}`} onClick={() => buka(o)}>
                             <td className={`${cel} text-center`}>
-                              {p.masaBerlaku ? <span className="text-[12px] font-semibold text-slate-800 whitespace-nowrap">{fmt(p.masaBerlaku)}</span>
+                              {p.masaBerlaku ? <span className="text-[13.5px] font-semibold text-slate-800 whitespace-nowrap">{fmt(p.masaBerlaku)}</span>
                                 : p.hasil ? <span className="inline-block text-[9.5px] font-bold leading-tight px-1 py-0.5 rounded bg-slate-800 text-white">HASIL<br />PROSES</span> : ''}
                             </td>
                             <td className={cel} style={w ? { background: w, boxShadow: 'inset 3px 0 0 rgba(0,0,0,.12)' } : undefined}>
                               <span className="inline-flex items-start gap-2">
-                                <span className="mt-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white/80 border border-slate-300 text-[10px] font-semibold text-slate-500">{i + 1}</span>
+                                <span className="mt-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white/80 border border-slate-300 text-[11.5px] font-semibold text-slate-500">{i + 1}</span>
                                 <span className={bayar ? 'text-green-700 font-medium' : 'text-slate-800'}><S t={p.jenis} /></span>
                               </span>
                             </td>
@@ -406,9 +406,9 @@ export default function ItasReport({ user, profile, akses }) {
                                 : kd === 'hariini' ? <span className="inline-block -mx-1 px-1 py-0.5 rounded-md bg-amber-50 text-amber-800 font-medium" title="Target finish hari ini">{fmt(p.tglFinish)}</span>
                                 : fmt(p.tglFinish))}
                             </td>
-                            <td className={cel}>{p.status && <span className={`inline-block px-1.5 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>}</td>
-                            <td className={cel}><div className="line-clamp-3 text-[12px] whitespace-pre-line" title={p.remarks}><S t={p.remarks} /></div></td>
-                            <td className={`${cel} whitespace-nowrap`} style={{ background: '#f5f9ff' }}>{terisi(o.cv?.[p.id]) ? fmt(o.cv[p.id]) : bayar && bolehKuning(peran) ? <span className="text-[11px] font-medium text-amber-700 whitespace-normal">belum diisi</span> : ''}</td>
+                            <td className={cel}>{p.status && <span className={`inline-block px-1.5 py-0.5 rounded-full text-[12.5px] font-medium border ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>}</td>
+                            <td className={cel}><div className="line-clamp-3 text-[13.5px] whitespace-pre-line" title={p.remarks}><S t={p.remarks} /></div></td>
+                            <td className={`${cel} whitespace-nowrap`} style={{ background: '#f5f9ff' }}>{terisi(o.cv?.[p.id]) ? fmt(o.cv[p.id]) : bayar && bolehKuning(peran) ? <span className="text-[12.5px] font-medium text-amber-700 whitespace-normal">belum diisi</span> : ''}</td>
                           </tr>
                         );
                       })}
@@ -454,7 +454,7 @@ function Chip({ c = 'slate', children, title }) {
     green: 'bg-green-50 text-green-700', blue: 'bg-blue-50 text-blue-700', sky: 'bg-sky-50 text-sky-800',
   }[c];
   const dot = { slate: 'bg-slate-400', red: 'bg-red-500', amber: 'bg-amber-500', green: 'bg-green-500', blue: 'bg-blue-500', sky: 'bg-sky-500' }[c];
-  return <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap ${cls}`}><i className={`h-1.5 w-1.5 rounded-full ${dot}`} />{children}</span>;
+  return <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13.5px] font-semibold whitespace-nowrap ${cls}`}><i className={`h-1.5 w-1.5 rounded-full ${dot}`} />{children}</span>;
 }
 // Versi cetak/PDF: tata letak seperti Excel (tanpa sel gabung) supaya halaman terisi penuh
 function TabelCetak({ rows }) {
@@ -531,23 +531,23 @@ function KartuOrder({ o, no, onBuka, peran }) {
         <span className="hidden sm:grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700 text-sm font-bold">{no}</span>
         <div className="min-w-0 flex-1 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0">
-            <p className="text-[13px] text-slate-500 truncate">
+            <p className="text-[14.5px] text-slate-500 truncate">
               <span className="font-semibold text-blue-700"><S t={o.noOrder} /></span>
               {okT && <> · {okT}</>}
               {o.tglOrder && <span className="hidden sm:inline"> · order {tglPendek(o.tglOrder)}</span>}
               {penerimaOrder(o) && <> · diterima <b className="text-slate-700"><S t={penerimaOrder(o)} /></b></>}
             </p>
-            <h3 className="mt-0.5 text-[16px] sm:text-[17px] font-bold uppercase tracking-tight text-slate-900 leading-snug break-words">{o.perusahaan ? <S t={o.perusahaan} /> : '—'}</h3>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+            <h3 className="mt-0.5 text-[17px] sm:text-[18.5px] font-bold uppercase tracking-tight text-slate-900 leading-snug break-words">{o.perusahaan ? <S t={o.perusahaan} /> : '—'}</h3>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px]">
               {o.customer && <span className="text-slate-700 font-medium"><S t={o.customer} /></span>}
               {o.jenisUtama && <span className="uppercase text-slate-500 break-words">{o.customer ? '· ' : ''}<S t={o.jenisUtama} /></span>}
-              <span className="rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[11.5px] font-semibold">{proses.length} sub-proses</span>
+              <span className="rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[13px] font-semibold">{proses.length} sub-proses</span>
             </div>
-            {o.catatan && <p className="mt-1 text-[12px] text-slate-500 line-clamp-1" title={o.catatan}><S t={o.catatan.replace(/\n/g, ' · ')} /></p>}
+            {o.catatan && <p className="mt-1 text-[13.5px] text-slate-500 line-clamp-1" title={o.catatan}><S t={o.catatan.replace(/\n/g, ' · ')} /></p>}
           </div>
           <div className="flex flex-col items-start md:items-end gap-2 md:min-w-[17rem]">
             <div className="flex items-center gap-2 w-full md:w-auto">
-              <span className="text-[13px] text-slate-500 tabular-nums whitespace-nowrap">{r.selesai}/{proses.length} selesai</span>
+              <span className="text-[14.5px] text-slate-500 tabular-nums whitespace-nowrap">{r.selesai}/{proses.length} selesai</span>
               <div className="h-1.5 flex-1 md:w-32 md:flex-none rounded-full bg-slate-200 overflow-hidden"><div className={`h-full rounded-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>
             </div>
             <div className="flex flex-wrap gap-1.5 md:justify-end">
@@ -563,7 +563,7 @@ function KartuOrder({ o, no, onBuka, peran }) {
             </div>
             {proses.length > 0 && (
               <button type="button" onClick={(e) => { e.stopPropagation(); setBuka((v) => !v); }} aria-expanded={buka}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-semibold text-blue-700 hover:bg-blue-50">
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-[14.5px] font-semibold text-blue-700 hover:bg-blue-50">
                 {buka ? 'Tutup rincian' : berjalan.length ? `Lihat ${berjalan.length} proses berjalan` : `Lihat ${proses.length} proses`}
                 <ChevronDown className={`h-4 w-4 transition ${buka ? 'rotate-180' : ''}`} />
               </button>
@@ -573,14 +573,14 @@ function KartuOrder({ o, no, onBuka, peran }) {
       </div>
       {buka && (
         <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 rounded-b-xl">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[12px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-[13.5px] text-slate-500">
             {tagihanOrder(o).length === 0 && <span>Accounting: belum ada tagihan</span>}
             {tagihanOrder(o).map((x) => (
               <span key={x.id} className="inline-flex flex-wrap items-center gap-x-1.5">
                 <b className="text-slate-700">{x.proses || 'Tagihan'}</b>
                 <span>quotation {tAcc(x.quotTgl)}</span>·<span>invoice {tAcc(x.invTgl)}{x.invNominal > 0 && <> <b className="text-slate-700">{rupiah(x.invNominal)}</b></>}</span>
                 ·<span>DP {tAcc(x.dpTgl)}{x.dpNominal > 0 && x.dpTgl !== 'Tidak perlu' && <> <b className="text-slate-700">{rupiah(x.dpNominal)}</b></>}</span>
-                ·{terisi(x.lunasTgl) ? <span className="rounded bg-green-600 px-1.5 text-[10.5px] font-bold text-white">LUNAS {tAcc(x.lunasTgl)}</span> : <span>sisa <b className="text-amber-700">{rupiah(sisaTagihan(x))}</b></span>}
+                ·{terisi(x.lunasTgl) ? <span className="rounded bg-green-600 px-1.5 text-[12px] font-bold text-white">LUNAS {tAcc(x.lunasTgl)}</span> : <span>sisa <b className="text-amber-700">{rupiah(sisaTagihan(x))}</b></span>}
               </span>
             ))}
             {berjalan.length > 0 && berjalan.length < proses.length && (
@@ -597,15 +597,15 @@ function KartuOrder({ o, no, onBuka, peran }) {
               const w = WARNA[p.warna]?.bg;
               const cv = o.cv?.[p.id];
               return (
-                <li key={p.id} className={`grid gap-x-3 gap-y-1 px-3 py-2.5 text-[13px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:items-center cursor-pointer hover:bg-blue-50/50 ${barisCocok(p, q) ? 'bg-yellow-50' : ''}`} onClick={onBuka}
+                <li key={p.id} className={`grid gap-x-3 gap-y-1 px-3 py-2.5 text-[14.5px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:items-center cursor-pointer hover:bg-blue-50/50 ${barisCocok(p, q) ? 'bg-yellow-50' : ''}`} onClick={onBuka}
                   style={w ? { boxShadow: `inset 4px 0 0 ${w}` } : undefined}>
                   <div className="flex items-start gap-2 min-w-0">
-                    <span className="mt-px grid h-5 min-w-5 place-items-center rounded-full bg-slate-100 text-[10.5px] font-semibold text-slate-500">{idx}</span>
+                    <span className="mt-px grid h-5 min-w-5 place-items-center rounded-full bg-slate-100 text-[12px] font-semibold text-slate-500">{idx}</span>
                     <div className="min-w-0">
                       <p className={`font-semibold break-words ${bayar ? 'text-green-700' : 'text-slate-800'}`}>{p.jenis ? <S t={p.jenis} /> : '—'}
                         {p.hasil && <span className="ml-1.5 align-middle rounded bg-slate-800 px-1.5 py-px text-[9.5px] font-bold text-white">HASIL{p.masaBerlaku ? ` · s.d. ${tglPendek(p.masaBerlaku)}` : ''}</span>}
                       </p>
-                      {p.remarks && <p className="text-[12px] text-slate-500 line-clamp-2 whitespace-pre-line" title={p.remarks}><S t={p.remarks} /></p>}
+                      {p.remarks && <p className="text-[13.5px] text-slate-500 line-clamp-2 whitespace-pre-line" title={p.remarks}><S t={p.remarks} /></p>}
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-600 pl-7 sm:pl-0">
@@ -616,11 +616,11 @@ function KartuOrder({ o, no, onBuka, peran }) {
                     <span className="text-slate-400">Masuk</span> {p.tglMasuk ? tglPendek(p.tglMasuk) : '—'}
                     <span className="text-slate-400"> · Finish</span>{' '}
                     <span className={kd === 'lewat' ? 'font-semibold text-red-700' : kd === 'hariini' ? 'font-semibold text-amber-700' : ''}>{p.tglFinish ? tglPendek(p.tglFinish) : '—'}</span>
-                    {terisi(cv) && <span className="block text-[11.5px] text-sky-700">CV {/^\d{4}-/.test(cv) ? tglPendek(cv) : cv}</span>}
+                    {terisi(cv) && <span className="block text-[13px] text-sky-700">CV {/^\d{4}-/.test(cv) ? tglPendek(cv) : cv}</span>}
                   </div>
                   <div className="pl-7 sm:pl-0 sm:text-right">
-                    {p.status ? <span className={`inline-block px-1.5 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>
-                      : <span className="text-[12px] text-slate-400">Status belum diisi</span>}
+                    {p.status ? <span className={`inline-block px-1.5 py-0.5 rounded-full text-[12.5px] font-medium border ${STATUS_CLS[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>{p.status}</span>
+                      : <span className="text-[13.5px] text-slate-400">Status belum diisi</span>}
                   </div>
                 </li>
               );

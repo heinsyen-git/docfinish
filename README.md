@@ -6,6 +6,35 @@ dan di-online-kan gratis lewat **GitHub Pages**.
 
 ---
 
+## Deploy ke Firebase Hosting (disarankan)
+
+Alamat aplikasi: **https://dailydocfin.web.app**. Satu perintah memasang aplikasi **dan** Firestore Rules,
+lengkap dengan header keamanan (CSP, HSTS, anti-clickjacking) dari `firebase.json`.
+
+### Dari komputer (sekali siapkan, lalu cukup `npm run deploy`)
+1. Pasang Node.js LTS dari nodejs.org (lewati jika sudah ada).
+2. Ekstrak proyek, mis. ke `C:\Projects\docfinish`.
+3. Buat file `.env` di folder itu (isi sama dengan GitHub Secrets, lihat `.env.example`).
+4. Buka terminal di folder itu, lalu:
+   ```
+   npm install
+   npm install -g firebase-tools
+   firebase login
+   npm run deploy
+   ```
+   `npm run deploy` = build + `firebase deploy` (hosting + firestore rules).
+   Hanya memperbarui rules: `npm run deploy:rules`.
+
+### Otomatis dari GitHub (opsional)
+1. Firebase Console → ⚙️ Project settings → **Service accounts** → **Generate new private key** (file JSON).
+2. GitHub → Settings → Secrets → Actions → secret baru `FIREBASE_SERVICE_ACCOUNT`, isi seluruh teks file JSON tadi.
+   Simpan file JSON di tempat aman lalu hapus dari folder Downloads. Jangan pernah meng-upload file itu ke repository.
+3. Tambahkan file workflow `.github/workflows/firebase-deploy.yml` (ada di paket update).
+4. Setiap commit ke `main` akan otomatis deploy ke dailydocfin.web.app.
+
+Setelah pindah ke Firebase Hosting: matikan GitHub Pages (Settings → Pages → Unpublish site) agar tidak ada dua versi,
+perbarui link di Woori Portal, dan tambahkan `https://dailydocfin.web.app/*` di pembatasan API key.
+
 ## 1. Siapkan Firebase
 
 1. Buka https://console.firebase.google.com → **Add project** → beri nama (misal `dokumen-finish`).
