@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, CheckCircle2, Circle, CalendarDays, FileText, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, Circle, CalendarDays, FileText, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import Combobox from '../Combobox';
@@ -72,6 +72,13 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
   useEffect(() => { if (open) { setO(initial); setErr(''); } }, [open, initial]);
   const set = (f) => (v) => setO((p) => ({ ...p, [f]: v }));
   const pr = useMemo(() => progres(o || {}), [o]);
+  const [lihatLain, setLihatLain] = useState(false);
+  useEffect(() => { if (open) setLihatLain(false); }, [open]);
+  const tim = divisi === 'semua' ? null : divisi; // itas | acc
+  const milikSaya = (t) => !tim || PENANGGUNG[t.tim] === tim;
+  const tahapSaya = TAHAP.filter(milikSaya);
+  const selesaiSaya = tahapSaya.filter((t) => tahapSelesai(o || {}, t)).length;
+  const warnaTim = tim === 'acc' ? '#C55A11' : tim === 'itas' ? '#1F4E79' : null;
   if (!open || !o) return null;
 
   const submit = async (e) => {
@@ -109,15 +116,16 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-start justify-center min-h-screen px-4 py-8">
-        <div className="fixed inset-0 bg-slate-900/50" onClick={onClose} />
+        <div className="fixed inset-0 bg-slate-900/50" aria-hidden="true" />
         <form onSubmit={submit} className="relative bg-white rounded-xl shadow-xl w-full max-w-4xl">
+          {warnaTim && <div className="h-1.5 rounded-t-xl" style={{ background: warnaTim }} />}
           <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-start gap-4">
             <div>
-              <h3 className="text-lg font-semibold text-slate-900">{editing ? `Order ${o.noOrder}` : 'Input order baru'}</h3>
+              <h3 className="text-lg font-semibold text-slate-900">{editing ? `Order ${o.noOrder}` : 'Input order baru'}{tim && <span style={{ color: warnaTim }}> · Bagian {DIVISI[tim]}</span>}</h3>
               <p className="text-sm text-slate-500">Isi bertahap sesuai alur. Tahap boleh dilengkapi belakangan oleh tim yang bertugas.</p>
               {divisi !== 'semua' && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded border bg-blue-50 border-blue-200 text-blue-800">
-                  Anda mengisi sebagai {DIVISI[divisi]}. Bagian divisi lain hanya bisa dilihat.
+                  Bagian Anda: {selesaiSaya}/{tahapSaya.length} tahap terisi. Bagian tim lain disembunyikan.
                 </p>
               )}
             </div>
@@ -143,7 +151,20 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
           </div>
 
           <div className="px-6 py-5 space-y-4">
-            {TAHAP.map((t) => {
+            {tim === 'acc' && (
+              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Data order (diisi ITAS Team)</p>
+                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-sm">
+                  {['noOrder', 'tglOrder', 'perusahaan', 'customer', 'jenisProses', 'tempat', 'pic'].map((f) => (
+                    <div key={f} className={f === 'perusahaan' ? 'col-span-2' : ''}>
+                      <dt className="text-xs text-slate-500">{FIELD[f].l}</dt>
+                      <dd className="font-medium">{tampil(f)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+            {TAHAP.filter((t) => milikSaya(t) || lihatLain).map((t) => {
               const ok = tahapSelesai(o, t);
               return (
                 <section key={t.id} className={`rounded-lg border overflow-hidden ${bolehIsi(divisi, t.fields[0]) ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white opacity-80'}`}>
@@ -172,6 +193,14 @@ export default function OrderForm({ open, initial, editing, onClose, onSave, ops
                 </section>
               );
             })}
+
+            {tim && (
+              <button type="button" onClick={() => setLihatLain((v) => !v)}
+                className="w-full inline-flex justify-center items-center gap-1.5 py-2 text-sm text-slate-600 border border-dashed border-slate-300 rounded-lg hover:bg-slate-50">
+                {lihatLain ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                {lihatLain ? 'Sembunyikan' : 'Lihat'} bagian {DIVISI[tim === 'acc' ? 'itas' : 'acc']} (hanya lihat)
+              </button>
+            )}
 
             <section className="grid sm:grid-cols-3 gap-3">
               <div>

@@ -133,8 +133,8 @@ function Shell({ children }) {
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           <div className="mx-auto h-12 w-12 rounded-xl bg-blue-600 text-white grid place-items-center"><Lock className="h-6 w-6" /></div>
-          <h1 className="mt-3 text-xl font-bold text-slate-800">DOKUMEN JADI HARIAN <span className="text-blue-600">(FINISH)</span></h1>
-          <p className="text-sm text-slate-500">Divisi Doc. Finish</p>
+          <h1 className="mt-3 text-xl font-bold text-slate-800">WOORI <span className="text-blue-600">ITAS</span></h1>
+          <p className="text-sm text-slate-500">Daily Report ITAS · Daily Report Doc. Finish</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">{children}</div>
       </div>

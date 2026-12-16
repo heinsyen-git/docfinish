@@ -35,9 +35,33 @@ export const KOL = [
 ];
 
 // Kolom judul order milik Tim Info dan Accounting (disimpan di dokumen order)
-export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'jenisUtama', 'okProses', 'catatan'];
+export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'jenisUtama', 'okProses', 'catatan'];
 export const HEAD_ACC = ['quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay'];
 // Kolom baris rincian proses (semua milik Tim Info). Tanggal CV per baris milik Accounting (peta cv).
+// ===== Tagihan Accounting (bisa lebih dari satu per order: per jenis proses & biaya) =====
+// quotTgl = Quotation send date, invTgl + invNominal = invoice & total, dpTgl + dpNominal = payment (DP),
+// lunasInvTgl = kirim invoice pelunasan (nominal sisa dihitung otomatis), lunasTgl = tanggal pelunasan → LUNAS
+export const tagihanKosong = (p = {}) => ({
+  id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, proses: '', quotTgl: '', invTgl: '', invNominal: 0,
+  dpTgl: '', dpNominal: 0, lunasInvTgl: '', lunasTgl: '', ...p,
+});
+const angka = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[^\d-]/g, '')) || 0); return Math.max(0, Math.min(n, 1e13)); };
+export const sisaTagihan = (t) => Math.max(0, angka(t.invNominal) - (t.dpTgl === 'Tidak perlu' ? 0 : angka(t.dpNominal)));
+export const rupiah = (n) => `Rp ${angka(n).toLocaleString('id-ID')}`;
+/** Daftar tagihan order; order lama (sebelum fitur ini) dibuat satu tagihan dari kolom lama. */
+export function tagihanOrder(o) {
+  if (Array.isArray(o?.tagihan) && o.tagihan.length) return o.tagihan;
+  if (!o || ![o.quotTgl, o.dpInv, o.dpPay, o.lunasInv, o.lunasPay].some((v) => terisi(v))) return [];
+  return [tagihanKosong({ id: 'lama', proses: o.jenisUtama || '', quotTgl: o.quotTgl || '', invTgl: o.dpInv || '', dpTgl: o.dpPay || '', lunasInvTgl: o.lunasInv || '', lunasTgl: o.lunasPay || '' })];
+}
+export function ringkasTagihan(o) {
+  const t = tagihanOrder(o);
+  const total = t.reduce((a, x) => a + angka(x.invNominal), 0);
+  const dp = t.reduce((a, x) => a + (x.dpTgl === 'Tidak perlu' ? 0 : angka(x.dpNominal)), 0);
+  const belumLunas = t.filter((x) => !terisi(x.lunasTgl));
+  return { ada: t.length > 0, jumlah: t.length, total, dp, sisa: belumLunas.reduce((a, x) => a + sisaTagihan(x), 0), lunas: t.length > 0 && belumLunas.length === 0 };
+}
+
 export const ROW_FIELDS = ['id', 'hasil', 'masaBerlaku', 'jenis', 'tempat', 'pic', 'tglMasuk', 'tglFinish', 'status', 'remarks', 'warna'];
 
 export const STATUS_PROSES = ['', 'Belum proses', 'Dalam proses', 'Pending', 'Ditolak', 'Selesai'];
@@ -73,6 +97,12 @@ export const TEMPLATE = [
 
 export const TEMPAT_AWAL = ['Kemnaker', 'Bank', 'Dirjen', 'Imigrasi', 'Bandara', 'Polres', 'Capilduk Jaksel', 'Online'];
 
+/** Nama PIC ITAS penerima order dari judul order: "EPO - Fera 23 November 2026" → "Fera" */
+export function penerimaDari(judul) {
+  const m = /(?:\s-\s*|-\s+)([A-Za-z][A-Za-z .']{0,40}?)(?:\s+\d{1,2}\s+[A-Za-z]+\.?\s+\d{2,4})?(?:\s*\([^)]*\))?\s*$/.exec(String(judul || ''));
+  return m ? m[1].trim() : '';
+}
+export const penerimaOrder = (o) => (o?.penerima || '').trim() || penerimaDari(o?.jenisUtama);
 export const terisi = (v) => { const t = String(v ?? '').trim(); return t !== '' && t !== '-'; };
 export const barisBayar = (r) => /^pembayaran\b/i.test(r.jenis || '') || /^bank$/i.test(String(r.tempat || '').trim());
 export const rowId = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -80,7 +110,7 @@ export const barisKosong = (p = {}) => ({
   id: rowId(), hasil: false, masaBerlaku: '', jenis: '', tempat: '', pic: '', tglMasuk: '', tglFinish: '', status: '', remarks: '', warna: '', ...p,
 });
 export const emptyItas = () => ({
-  tglOrder: '', perusahaan: '', customer: '', noOrder: '', jenisUtama: '', okProses: '', catatan: '',
+  tglOrder: '', perusahaan: '', customer: '', noOrder: '', penerima: '', jenisUtama: '', okProses: '', catatan: '', tagihan: [],
   quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {},
 });
 
@@ -147,6 +177,17 @@ export function bersihkan(o) {
   HEAD_INFO.forEach((k) => { d[k] = s(o[k]); });
   d.catatan = String(o.catatan ?? '').trim().slice(0, 2000); // boleh beberapa baris
   HEAD_ACC.forEach((k) => { d[k] = s(o[k], 60); });
+  d.tagihan = (o.tagihan || []).slice(0, 30).map((t) => ({
+    id: s(t.id, 40) || tagihanKosong().id, proses: s(t.proses), quotTgl: s(t.quotTgl, 60), invTgl: s(t.invTgl, 60), invNominal: angka(t.invNominal),
+    dpTgl: s(t.dpTgl, 60), dpNominal: angka(t.dpNominal), lunasInvTgl: s(t.lunasInvTgl, 60), lunasTgl: s(t.lunasTgl, 60),
+  })).filter((t) => terisi(t.proses) || t.invNominal || t.dpNominal || ['quotTgl', 'invTgl', 'dpTgl', 'lunasInvTgl', 'lunasTgl'].some((k) => terisi(t[k])));
+  // Kolom ringkas (dipakai filter, kartu & ekspor Excel) mengikuti tagihan
+  if (d.tagihan.length) {
+    const pertama = (k) => d.tagihan.map((t) => t[k]).find((v) => terisi(v)) || '';
+    const semua = (k) => (d.tagihan.every((t) => terisi(t[k])) ? d.tagihan.map((t) => t[k]).sort().pop() : '');
+    d.quotTgl = pertama('quotTgl'); d.dpInv = pertama('invTgl'); d.dpPay = pertama('dpTgl');
+    d.lunasInv = pertama('lunasInvTgl'); d.lunasPay = semua('lunasTgl');
+  }
   d.proses = (o.proses || []).slice(0, 80).map((r) => ({
     id: s(r.id, 40) || rowId(), hasil: !!r.hasil, masaBerlaku: s(r.masaBerlaku, 60), jenis: s(r.jenis), tempat: s(r.tempat),
     pic: s(r.pic, 100), tglMasuk: s(r.tglMasuk, 60), tglFinish: s(r.tglFinish, 60), status: s(r.status, 40),

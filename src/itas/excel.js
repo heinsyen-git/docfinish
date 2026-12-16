@@ -1,5 +1,5 @@
 // Impor & ekspor Excel "Daily Report Team ITAS" (format sama dengan file TEST DAILY).
-import { KOL, ringkas, barisBayar, rowId, orderId, periodeDari, WARNA, terisi } from './schema.js';
+import { KOL, ringkas, barisBayar, rowId, orderId, periodeDari, WARNA, terisi, penerimaDari } from './schema.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isoUTC = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -138,7 +138,7 @@ export async function bacaItasExcel(buffer) {
     kosongBeruntun = 0;
     if (adaHead) {
       cur = {
-        ...head, jenisUtama: p.jenis, okProses: bacaOk(row.getCell(c.pic).value), ...acc, proses: [], cv: {}, sumber: r, catatan: p.remarks,
+        ...head, jenisUtama: p.jenis, penerima: penerimaDari(p.jenis), okProses: bacaOk(row.getCell(c.pic).value), ...acc, proses: [], cv: {}, sumber: r, catatan: p.remarks,
       };
       if (!cur.noOrder) catatan.push(`Baris ${r}: No Order kosong.`);
       orders.push(cur);
@@ -234,7 +234,7 @@ async function bacaFormatPerusahaan(wb) {
         // Baris judul order
         const tOrder = tglDalamTeks(d.jenis);
         cur = {
-          tglOrder: tOrder, perusahaan: d.perusahaan, customer: d.customer, noOrder: d.noOrder, jenisUtama: d.jenis, okProses: '',
+          tglOrder: tOrder, perusahaan: d.perusahaan, customer: d.customer, noOrder: d.noOrder, jenisUtama: d.jenis, penerima: penerimaDari(d.jenis), okProses: '',
           quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {}, sumber: r, _cat: [], _inv: [],
         };
         if (!tOrder) catatan.push(`Baris ${r} (${d.noOrder}): tanggal order tidak ditemukan di "${d.jenis}".`);
@@ -257,7 +257,7 @@ async function bacaFormatPerusahaan(wb) {
       if (!cur) { catatan.push(`Baris ${r} dilewati: belum ada baris order di atasnya.`); continue; }
       // Judul order kadang ada di baris berikutnya (kolom ORDER ITEM baris judul kosong)
       if (!cur.jenisUtama && cur.proses.length === 0 && d.jenis && tglDalamTeks(d.jenis) && (!d.tempat || /ok\s*proses/i.test(d.tempat) || /ok\s*proses/i.test(d.pic))) {
-        cur.jenisUtama = d.jenis; cur.tglOrder = tglDalamTeks(d.jenis);
+        cur.jenisUtama = d.jenis; cur.penerima = penerimaDari(d.jenis); cur.tglOrder = tglDalamTeks(d.jenis);
         [d.tempat, d.pic].forEach((x) => { if (/ok\s*proses/i.test(x)) cur.okProses = x.replace(/\s+/g, ' ').replace(/^\*\s*/, '*'); else if (x) catat(x); });
         const mt = teks(row.getCell(c.tglMasuk).value); if (mt) catat(mt);
         [d.status, d.remark].forEach(catat);
@@ -303,6 +303,13 @@ async function bacaFormatPerusahaan(wb) {
     o.id = orderId(o.noOrder) || `i_baris-${o.sumber}`;
     o.periode = periodeDari(o.tglOrder);
     o.selesai = ringkas(o).beres;
+  });
+  // Judul tanpa tanda "-" (mis. "ITAS Alih Jabatan Fera 19 November 2026"): pakai nama yang sudah dikenal dari order lain
+  const kenal = new Set(orders.map((o) => o.penerima).filter(Boolean));
+  orders.forEach((o) => {
+    if (o.penerima) return;
+    const m = /([A-Za-z]+)\s+\d{1,2}\s+[A-Za-z]+\s+\d{2,4}/.exec(o.jenisUtama || '');
+    if (m && kenal.has(m[1])) o.penerima = m[1];
   });
   idUnik(orders, catatan);
   return { orders, catatan, sheet: sheets.join(', '), barisProses: orders.reduce((a, o) => a + o.proses.length, 0), format: 'perusahaan' };
@@ -353,7 +360,7 @@ export async function bukuItasExcel(orders) {
   orders.forEach((o) => {
     const acc = (v) => (terisi(v) ? tgl(v) : '00-00-00');
     const head = [tgl(o.tglOrder), o.perusahaan, o.customer, o.noOrder && /^\d+$/.test(o.noOrder) ? +o.noOrder : o.noOrder,
-      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), null, o.jenisUtama || null, null, okTeks(o.okProses), null, null, null, o.catatan || null, null,
+      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), null, (o.penerima && !penerimaDari(o.jenisUtama) ? `${o.jenisUtama || ''} - ${o.penerima}`.replace(/^ - /, '') : o.jenisUtama) || null, null, okTeks(o.okProses), null, null, null, o.catatan || null, null,
       tgl(o.lunasInv), tgl(o.lunasPay)];
     head.forEach((v, i) => tulis(r, i + 1, v, { bold: true, ...([1, 2, 3].includes(i) ? biru : {}) }, { align: { horizontal: i < 8 ? 'center' : 'left' } }));
     ws.getRow(r).height = 36;

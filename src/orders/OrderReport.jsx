@@ -77,7 +77,9 @@ export default function OrderReport({ user, profile }) {
   const isAdmin = profile?.role === 'admin';
   const divisi = divisiUser(profile);
   const [bagian, setBagian] = useState(divisi); // semua | itas | acc
-  useEffect(() => { setBagian(divisi); }, [divisi]);
+  useEffect(() => { setBagian(divisi); setFTim(divisi === 'semua' ? '' : divisi); setFTahap(''); }, [divisi]);
+  const tim = divisi === 'semua' ? null : divisi; // ruang kerja tim: itas | acc
+  const warnaTim = tim === 'acc' ? '#C55A11' : '#1F4E79';
   const cols = useMemo(() => kolomBagian(bagian), [bagian]);
   const now = new Date();
   const [mode, setMode] = useState('jalan'); // jalan | bulan | semua
@@ -89,7 +91,7 @@ export default function OrderReport({ user, profile }) {
   const [q, setQ] = useState('');
   const [fStatus, setFStatus] = useState('');
   const [fTahap, setFTahap] = useState('');
-  const [fTim, setFTim] = useState('');
+  const [fTim, setFTim] = useState(divisi === 'semua' ? '' : divisi);
   const [page, setPage] = useState(0);
   const [form, setForm] = useState(null); // { initial, editing }
   const [importOpen, setImportOpen] = useState(false);
@@ -211,11 +213,20 @@ export default function OrderReport({ user, profile }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-white shadow-sm border-b border-slate-200">
+      <header className="bg-white shadow-sm border-b border-slate-200" style={tim ? { borderTop: `4px solid ${warnaTim}` } : undefined}>
         <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">DAILY ORDER <span className="text-blue-600">PROSES REPORT</span></h1>
-            <p className="text-sm text-slate-500 mt-1">Alur order: ITAS Team → Accounting → PNBP / DPKK → Pelunasan → Doc. Finish</p>
+            {tim ? <>
+              <h1 className="text-2xl font-bold text-slate-800 tracking-tight">DAILY ORDER · <span style={{ color: warnaTim }}>BAGIAN {DIVISI[tim].toUpperCase()}</span></h1>
+              <p className="text-sm text-slate-500 mt-1">
+                {tim === 'acc'
+                  ? 'Anda mengisi kolom oranye di template: Tgl Quotation, DP Invoice, Cash Voucher, dan Pelunasan.'
+                  : 'Anda mengisi kolom biru di template: data order, jenis proses & PIC, tgl masuk/selesai, PNBP, DPKK, dan kirim Doc Finish.'}
+              </p>
+            </> : <>
+              <h1 className="text-2xl font-bold text-slate-800 tracking-tight">DAILY ORDER <span className="text-blue-600">PROSES REPORT</span></h1>
+              <p className="text-sm text-slate-500 mt-1">Alur order: ITAS Team → Accounting → PNBP / DPKK → Pelunasan → Doc. Finish</p>
+            </>}
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => unduhOrderExcel(filtered)} disabled={!filtered.length}
@@ -242,6 +253,24 @@ export default function OrderReport({ user, profile }) {
         {error && <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
         {/* Ringkasan */}
+        {tim ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              { l: `Tugas ${DIVISI[tim]}`, n: tim === 'acc' ? ringkas.acc : ringkas.itas, on: fTim === tim && !fTahap, fn: () => { setFTim(tim); setFTahap(''); }, c: warnaTim },
+              { l: 'Semua order', n: ringkas.total, on: !fTim && !fTahap, fn: () => { setFTim(''); setFTahap(''); }, c: '#334155' },
+              ...TAHAP.filter((t) => PENANGGUNG[t.tim] === tim && t.id !== 'order').map((t) => ({
+                l: `Menunggu ${t.l}`, n: ringkas.tahap[t.id] || 0, on: fTahap === t.id,
+                fn: () => { setFTahap(fTahap === t.id ? '' : t.id); setFTim(''); }, c: '#334155',
+              })),
+            ].slice(0, 6).map((k) => (
+              <button key={k.l} type="button" onClick={k.fn} aria-pressed={k.on}
+                className={`text-left rounded-xl border p-3 bg-white hover:border-blue-400 ${k.on ? 'border-blue-600 ring-1 ring-blue-600' : 'border-slate-200'}`}>
+                <p className="text-xs text-slate-500">{k.l}</p>
+                <p className="text-2xl font-bold tabular-nums" style={{ color: k.c }}>{orders ? k.n.toLocaleString('id-ID') : '…'}</p>
+              </button>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {[
             ['Total order', ringkas.total, '', () => { setFStatus(''); setFTim(''); setFTahap(''); }],
@@ -261,10 +290,11 @@ export default function OrderReport({ user, profile }) {
             );
           })}
         </div>
+        )}
 
         {/* Toolbar */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+          {!tim && <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-500">Bagian:</span>
             <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Bagian">
               {[['semua', 'Semua kolom', ''], ['itas', 'ITAS Team', 'bg-[#1F4E79]'], ['acc', 'Accounting', 'bg-[#C55A11]']].map(([id, l, dot]) => (
@@ -280,7 +310,7 @@ export default function OrderReport({ user, profile }) {
                 Hanya yang menunggu {DIVISI[bagian]} ({(bagian === 'itas' ? ringkas.itas : ringkas.acc).toLocaleString('id-ID')})
               </button>
             )}
-          </div>
+          </div>}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-500">Tampilkan:</span>
             <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Cakupan data">
@@ -313,11 +343,11 @@ export default function OrderReport({ user, profile }) {
           {/* Order menunggu di tahap mana */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-slate-500 mr-1">Menunggu tahap:</span>
-            {TAHAP.filter((t) => t.id !== 'order').map((t) => {
+            {TAHAP.filter((t) => t.id !== 'order' && (!tim || PENANGGUNG[t.tim] === tim)).map((t) => {
               const n = ringkas.tahap[t.id] || 0;
               const on = fTahap === t.id;
               return (
-                <button key={t.id} type="button" onClick={() => setFTahap(on ? '' : t.id)} aria-pressed={on} disabled={!n && !on}
+                <button key={t.id} type="button" onClick={() => { setFTahap(on ? '' : t.id); if (tim) setFTim(''); }} aria-pressed={on} disabled={!n && !on}
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border disabled:opacity-40 ${on ? 'bg-blue-600 border-blue-600 text-white' : TIM[t.tim].soft}`}>
                   {t.no}. {t.l} <strong className="tabular-nums">{n}</strong>
                 </button>
@@ -434,7 +464,7 @@ function ImporOrder({ open, onClose, user, profile }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-center justify-center min-h-screen px-4 py-8">
-        <div className="fixed inset-0 bg-slate-900/50" onClick={tutup} />
+        <div className="fixed inset-0 bg-slate-900/50" aria-hidden="true" />
         <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg">
           <div className="px-6 py-4 border-b border-slate-100 flex justify-between">
             <div><h3 className="text-lg font-semibold">Impor order dari Excel</h3><p className="text-sm text-slate-500">Template Daily Order Proses Report, data mulai baris 6.</p></div>

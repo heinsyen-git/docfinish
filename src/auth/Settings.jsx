@@ -31,7 +31,7 @@ export default function Settings({ open, onClose, user, profile, settings, logou
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-center justify-center min-h-screen px-4 py-8">
-        <div className="fixed inset-0 bg-slate-900/50" onClick={onClose} />
+        <div className="fixed inset-0 bg-slate-900/50" aria-hidden="true" />
         <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl">
           <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
             <h3 className="text-lg font-semibold text-slate-900">Pengaturan</h3>
@@ -280,7 +280,7 @@ function HakAkses({ me, profile, akses }) {
       <p className="text-sm text-slate-600">Atur apa yang boleh dilakukan setiap divisi. Pengguna mengikuti hak akses divisinya (atur divisi di tab Pengguna). <strong>Admin</strong> selalu bisa membuka dan mengisi semuanya.</p>
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] gap-3 px-3 py-2 bg-[#a4c2f4] text-xs font-semibold text-slate-800">
-          <span>Divisi</span><span>Dokumen Jadi Harian</span><span>Daily Report ITAS</span><span>Buat order</span>
+          <span>Divisi</span><span>Daily Report Doc. Finish</span><span>Daily Report ITAS</span><span>Buat order</span>
         </div>
         {DIVISI_LIST.map((d) => {
           const a = data[d.id];
@@ -291,7 +291,7 @@ function HakAkses({ me, profile, akses }) {
                 <p className="text-sm font-semibold text-slate-900">{d.l} <span className="ml-1 text-[11px] font-normal text-slate-500">{jumlah[d.id] || 0} pengguna</span></p>
                 <p className="text-xs text-slate-500">{d.ket}</p>
               </div>
-              <label className="block"><span className="md:hidden text-xs text-slate-500">Dokumen Jadi Harian</span>
+              <label className="block"><span className="md:hidden text-xs text-slate-500">Daily Report Doc. Finish</span>
                 <select className={sel} value={a.docfinish} onChange={(e) => ubah(d.id, 'docfinish', e.target.value)}>{OPSI_DOC.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}</select>
               </label>
               <label className="block"><span className="md:hidden text-xs text-slate-500">Daily Report ITAS</span>

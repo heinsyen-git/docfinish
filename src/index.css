@@ -7,3 +7,29 @@
     @apply block w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500;
   }
 }
+
+/* ===== Cetak / simpan PDF: hanya laporan yang tercetak ===== */
+@page { size: A4 landscape; margin: 8mm; }
+@media print {
+  body * { visibility: hidden; }
+  #laporan-cetak, #laporan-cetak * { visibility: visible; }
+  #laporan-cetak { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+  #laporan-cetak .cetak-lepas { overflow: visible !important; max-height: none !important; }
+  #laporan-cetak table { min-width: 0 !important; }
+  #laporan-cetak thead { position: static !important; display: table-header-group; }
+  #laporan-cetak td, #laporan-cetak th { font-size: 7pt !important; padding: 2px 3px !important; }
+  #laporan-cetak tr { break-inside: avoid; }
+  #laporan-cetak td *, #laporan-cetak th * { font-size: inherit !important; }
+  /* Lebar kolom khusus PDF: Remarks dibuat lebih lebar agar tidak memanjang ke bawah */
+  #laporan-cetak col.c-tglOrder { width: 5.5% !important; } #laporan-cetak col.c-perusahaan { width: 8% !important; }
+  #laporan-cetak col.c-customer { width: 6.5% !important; } #laporan-cetak col.c-noOrder { width: 5% !important; }
+  #laporan-cetak col.c-quotTgl { width: 5.5% !important; } #laporan-cetak col.c-dp { width: 5.5% !important; }
+  #laporan-cetak col.c-masaBerlaku { width: 5% !important; } #laporan-cetak col.c-jenis { width: 9.5% !important; }
+  #laporan-cetak col.c-tempat { width: 6% !important; } #laporan-cetak col.c-pic { width: 4.5% !important; }
+  #laporan-cetak col.c-tglMasuk { width: 5.5% !important; } #laporan-cetak col.c-tglFinish { width: 5.5% !important; }
+  #laporan-cetak col.c-status { width: 5% !important; } #laporan-cetak col.c-remarks { width: 12.5% !important; }
+  #laporan-cetak col.c-cv { width: 5% !important; } #laporan-cetak col.c-lunas { width: 5.5% !important; }
+  #laporan-cetak .line-clamp-2, #laporan-cetak .line-clamp-3 { -webkit-line-clamp: unset !important; display: block !important; overflow: visible !important; }
+  .no-print { display: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

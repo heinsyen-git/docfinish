@@ -5,7 +5,7 @@ export const DIVISI_LIST = [
   { id: 'itas', l: 'ITAS Team', ket: 'PIC ITAS' },
   { id: 'info', l: 'Tim Info (ITAS)', ket: 'Mengisi data order & rincian proses' },
   { id: 'acc', l: 'Accounting', ket: 'Quotation, DP, cash voucher, pelunasan' },
-  { id: 'fin', l: 'Doc. Finish', ket: 'Dokumen Jadi Harian' },
+  { id: 'fin', l: 'Doc. Finish', ket: 'Daily Report Doc. Finish' },
   { id: 'semua', l: 'Semua bagian', ket: 'Akses luas tanpa menjadi admin' },
 ];
 export const DIVISI = Object.fromEntries(DIVISI_LIST.map((d) => [d.id, d.l]));

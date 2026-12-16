@@ -58,7 +58,7 @@ export default function App() {
 }
 
 const MODUL = [
-  { id: 'docfinish', label: 'Dokumen Jadi Harian', icon: FileText },
+  { id: 'docfinish', label: 'Daily Report Doc. Finish', icon: FileText },
   // { id: 'order', label: 'Daily Order Proses', icon: ClipboardList },
   { id: 'itas', label: 'Daily Report ITAS', icon: Table2 },
 ];
@@ -85,7 +85,7 @@ function Shell(ctx) {
     <div className="min-h-screen bg-slate-50">
       <nav className="bg-slate-900 text-slate-200">
         <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
-          <span className="text-sm font-semibold text-white mr-2">Woori · Doc. Finish</span>
+          <span className="text-sm font-semibold text-white mr-2">Woori ITAS</span>
           {labelTim && <span className="text-xs font-semibold px-2 py-0.5 rounded text-white" style={{ background: labelTim[1] }}>{labelTim[0]}</span>}
           <div className="flex flex-wrap gap-1 flex-1" role="tablist" aria-label="Modul">
             {modulTersedia.map((m) => (
@@ -306,10 +306,17 @@ function DocFinish({ user, profile, akses }) {
   const openNew = () => {
     const f = emptyForm();
     f.bulan = BULAN[bulanIdx]; f.tahun = tahun;
-    setFormData(f); setEditingId(null); setIsModalOpen(true);
+    setFormData(f); setEditingId(null); setIsModalOpen(true); awalForm.current = JSON.stringify(f);
+  };
+  // Form hanya tertutup lewat tombol ✕ / Batal; kalau ada isian yang belum disimpan, minta konfirmasi
+  const awalForm = useRef('');
+  const tutupForm = () => {
+    if (JSON.stringify(formData) !== awalForm.current && !window.confirm('Ada isian yang belum disimpan. Tutup form tanpa menyimpan?')) return;
+    setIsModalOpen(false);
   };
   const openEdit = (d) => {
-    setFormData({ ...emptyForm(), ...d });
+    const f = { ...emptyForm(), ...d };
+    setFormData(f); awalForm.current = JSON.stringify(f);
     setEditingId(d.id); setIsModalOpen(true);
   };
   const handleInputChange = (e) => {
@@ -389,7 +396,7 @@ function DocFinish({ user, profile, akses }) {
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
               <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
-                DOKUMEN JADI HARIAN <span className="text-blue-600">(FINISH)</span>
+                DAILY REPORT <span className="text-blue-600">DOC. FINISH</span>
               </h1>
               <p className="text-sm text-slate-500 mt-1 flex items-center gap-2">
                 Divisi Doc. Finish
@@ -627,14 +634,14 @@ function DocFinish({ user, profile, akses }) {
       {isModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen px-4 py-8">
-            <div className="fixed inset-0 bg-slate-900/50" onClick={() => setIsModalOpen(false)} />
+            <div className="fixed inset-0 bg-slate-900/50" aria-hidden="true" />
             <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl">
               <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-start">
                 <div>
                   <h3 className="text-lg font-semibold text-slate-900">{editingId ? 'Edit Dokumen' : 'Input Dokumen Jadi Baru'}</h3>
                   <p className="text-sm text-slate-500 mt-1">{editingId ? 'Ubah informasi dokumen di bawah ini.' : 'Isi form di bawah untuk menambahkan data harian.'} Kolom bertanda ▾ menampilkan saran dari data sebelumnya{saran === null ? ' (memuat…)' : ''}.</p>
                 </div>
-                <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-md">
+                <button type="button" onClick={tutupForm} aria-label="Tutup" className="text-slate-400 hover:text-slate-600 p-1 rounded-md">
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -685,7 +692,7 @@ function DocFinish({ user, profile, akses }) {
                   <Field label="Catatan"><input name="catatan" value={formData.catatan || ''} onChange={handleInputChange} className="inp" /></Field>
                 </div>
                 <div className="mt-6 pt-4 border-t border-slate-200 flex justify-end gap-3">
-                  <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50">Batal</button>
+                  <button type="button" onClick={tutupForm} className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50">Batal</button>
                   <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700">{editingId ? 'Simpan Perubahan' : 'Simpan Data'}</button>
                 </div>
               </form>
