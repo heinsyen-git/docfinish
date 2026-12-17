@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { BULAN } from '../lib/parseExcel';
 import { norm } from '../lib/saran';
 import { catat, jejak } from '../lib/log';
-import { Pager, TanggalInput, fmt, pad } from '../ui/shared';
+import { Pager, TanggalInput, fmt, pad, useEscTutup } from '../ui/shared';
 import ItasForm from './ItasForm';
 import { okTeks } from './ItasForm';
 import { bacaItasExcel, unduhItasExcel } from './excel';
@@ -205,7 +205,7 @@ export default function ItasReport({ user, profile, akses }) {
   const rows = filtered.slice(page * PAGE, (page + 1) * PAGE);
   const goPage = (n) => { setPage(Math.min(pageCount - 1, Math.max(0, n))); tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
-  const buka = (o) => setForm({ initial: { ...emptyItas(), ...o, penerima: penerimaOrder(o), proses: [...(o.proses || [])], cv: { ...(o.cv || {}) } }, asli: o, editing: !!o.id });
+  const buka = (o, prosesId) => setForm({ fokus: prosesId || '', initial: { ...emptyItas(), ...o, penerima: penerimaOrder(o), proses: [...(o.proses || [])], cv: { ...(o.cv || {}) } }, asli: o, editing: !!o.id });
   // Salin order: data order & langkah proses ikut, tanggal/status/accounting dikosongkan, No order diisi baru
   const salin = (o) => {
     const salinan = {
@@ -491,7 +491,7 @@ export default function ItasReport({ user, profile, akses }) {
                         const bayar = barisBayar(p);
                         const w = WARNA[p.warna]?.bg;
                         return (
-                          <tr key={p.id} className={`cursor-pointer hover:bg-blue-50/60 ${barisCocok(p, cariQ) ? 'bg-yellow-50' : ''}`} onClick={() => buka(o)}>
+                          <tr key={p.id} className={`cursor-pointer hover:bg-blue-50/60 ${barisCocok(p, cariQ) ? 'bg-yellow-50' : ''}`} onClick={() => buka(o, p.id)} title="Buka proses ini">
                             <td className={`${cel} text-center`}>
                               {p.masaBerlaku ? <span className="text-[13.5px] font-semibold text-slate-800 whitespace-nowrap">{fmt(p.masaBerlaku)}</span>
                                 : p.hasil ? <span className="inline-block text-[9.5px] font-bold leading-tight px-1 py-0.5 rounded bg-slate-800 text-white">HASIL<br />PROSES</span> : ''}
@@ -532,7 +532,7 @@ export default function ItasReport({ user, profile, akses }) {
                 {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : mode === 'berlaku' ? 'Tidak ada order yang masa berlakunya berakhir dalam 3 bulan.' : 'Belum ada data.'}
               </div>
             )}
-            {rows.map((o, i) => <KartuOrder key={o.id} o={o} no={page * PAGE + i + 1} onBuka={() => buka(o)} peran={peran} />)}
+            {rows.map((o, i) => <KartuOrder key={o.id} o={o} no={page * PAGE + i + 1} onBuka={(pid) => buka(o, pid)} peran={peran} />)}
             {pageCount > 1 && <div className="bg-white rounded-xl border border-slate-200"><Pager page={page} pageCount={pageCount} total={filtered.length} onGo={goPage} pageSize={PAGE} /></div>}
           </div>
         )}
@@ -540,7 +540,7 @@ export default function ItasReport({ user, profile, akses }) {
       </main>
       </CariCtx.Provider>
 
-      <ItasForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} peran={peran} riwayat={riwayat} onSalin={bolehBuat && bolehUngu(peran) ? salin : null} dariOrder={form?.dari} onDelete={isAdmin && form?.editing ? () => hapus(form.initial).then((ok) => ok && setForm(null)) : null} />
+      <ItasForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} peran={peran} riwayat={riwayat} onSalin={bolehBuat && bolehUngu(peran) ? salin : null} dariOrder={form?.dari} fokusProses={form?.fokus} onDelete={isAdmin && form?.editing ? () => hapus(form.initial).then((ok) => ok && setForm(null)) : null} />
       {isAdmin && <ImporItas open={importOpen} onClose={() => setImportOpen(false)} user={user} profile={profile} />}
     </div>
   );
@@ -575,6 +575,7 @@ function LinkLaporan({ onClose }) {
   const url = `${window.location.origin}${window.location.pathname}#itas/laporan`;
   const [disalin, setDisalin] = useState(false);
   const ref = useRef(null);
+  useEscTutup(true, onClose);
   const salin = async () => {
     try { await navigator.clipboard.writeText(url); setDisalin(true); }
     catch { ref.current?.select(); }
@@ -682,7 +683,7 @@ function KartuOrder({ o, no, onBuka, peran }) {
   const tAcc = (v) => (v === 'Tidak perlu' ? 'tidak perlu' : terisi(v) ? tglPendek(v) : '—');
   return (
     <article className={`bg-white rounded-xl border shadow-sm transition hover:shadow-md ${r.lewat ? 'border-red-200' : 'border-slate-200 hover:border-blue-300'}`}>
-      <div className="flex gap-3 sm:gap-4 p-4 cursor-pointer" onClick={onBuka}>
+      <div className="flex gap-3 sm:gap-4 p-4 cursor-pointer" onClick={() => onBuka()}>
         <span className="hidden sm:grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700 text-sm font-bold">{no}</span>
         <div className="min-w-0 flex-1 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0">
@@ -759,7 +760,7 @@ function KartuOrder({ o, no, onBuka, peran }) {
               const w = WARNA[p.warna]?.bg;
               const cv = o.cv?.[p.id];
               return (
-                <li key={p.id} className={`grid gap-x-3 gap-y-1 px-3 py-2.5 text-[14.5px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:items-center cursor-pointer hover:bg-blue-50/50 ${barisCocok(p, q) ? 'bg-yellow-50' : ''}`} onClick={onBuka}
+                <li key={p.id} className={`grid gap-x-3 gap-y-1 px-3 py-2.5 text-[14.5px] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:items-center cursor-pointer hover:bg-blue-50/50 ${barisCocok(p, q) ? 'bg-yellow-50' : ''}`} onClick={() => onBuka(p.id)} title="Buka proses ini"
                   style={w ? { boxShadow: `inset 4px 0 0 ${w}` } : undefined}>
                   <div className="flex items-start gap-2 min-w-0">
                     <span className="mt-px grid h-5 min-w-5 place-items-center rounded-full bg-slate-100 text-[12px] font-semibold text-slate-500">{idx}</span>
@@ -801,6 +802,7 @@ function ImporItas({ open, onClose, user, profile }) {
   const [prog, setProg] = useState(null);
   const [err, setErr] = useState('');
   const [selesai, setSelesai] = useState(0);
+  useEscTutup(open, () => tutup());
   if (!open) return null;
   const tutup = () => { if (busy) return; setFile(null); setHasil(null); setProg(null); setErr(''); setSelesai(0); onClose(); };
   const baca = async () => {

@@ -10,9 +10,11 @@ import { catat } from '../lib/log';
 
 import { DIVISI, DIVISI_LIST, OPSI_DOC, OPSI_ITAS, BAWAAN, rapikanAkses, aksesPengguna, ringkasAkses } from './akses';
 import { auth, db, firebaseConfig } from '../firebase';
+import { useEscTutup } from '../ui/shared';
 import { cekPassword, pesanAuth, LOCK_OPTIONS, PASSWORD_MIN } from './security';
 
 export default function Settings({ open, onClose, user, profile, settings, logout, akses }) {
+  useEscTutup(open, () => onClose());
   const isAdmin = profile?.role === 'admin';
   const [tab, setTab] = useState('akun');
   useEffect(() => { if (open) setTab('akun'); }, [open]);

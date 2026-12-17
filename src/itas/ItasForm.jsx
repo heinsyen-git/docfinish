@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Plus, ArrowUp, ArrowDown, Trash2, Lock, Copy, CheckCircle2, Users } from 'lucide-react';
 import Combobox from '../Combobox';
-import { DateOrText, fmt, todayISO } from '../ui/shared';
+import { DateOrText, fmt, todayISO, useEscTutup } from '../ui/shared';
 import {
   UNGU, KUNING, STATUS_PROSES, WARNA, TEMPLATE, barisKosong, barisBayar, keadaan, ringkas, terisi, bolehUngu, bolehKuning,
   tagihanKosong, tagihanOrder, sisaTagihan, rupiah, ringkasTagihan, HUBUNGAN,
@@ -38,7 +38,7 @@ const Label = ({ children, wajib }) => (
   <label className="block text-xs font-semibold text-slate-600 mb-1">{children}{wajib && <span className="text-red-600"> *</span>}</label>
 );
 
-export default function ItasForm({ open, initial, editing, onClose, onSave, opsi, peran, riwayat = [], onDelete, onSalin, dariOrder }) {
+export default function ItasForm({ open, initial, editing, onClose, onSave, opsi, peran, riwayat = [], onDelete, onSalin, dariOrder, fokusProses }) {
   // Order lama: kolom Accounting lama ditampilkan sebagai satu tagihan
   const awal = useMemo(() => (initial ? { ...initial, tagihan: tagihanOrder(initial).map((t) => ({ ...t })) } : initial), [initial]);
   const [o, setO] = useState(awal);
@@ -52,6 +52,19 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
       && !window.confirm('Ada isian yang belum disimpan. Tutup form tanpa menyimpan?')) return;
     onClose();
   };
+  useEscTutup(open, () => tutup());
+  // Dibuka dari baris proses tertentu: langsung gulir ke proses itu dan tandai sebentar
+  const [sorot, setSorot] = useState('');
+  useEffect(() => {
+    if (!open || !fokusProses) { setSorot(''); return undefined; }
+    setSorot(fokusProses);
+    const t1 = setTimeout(() => {
+      const el = document.querySelector(`[data-proses-id="${CSS.escape(fokusProses)}"]`);
+      if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('[data-status]')?.focus({ preventScroll: true }); }
+    }, 80);
+    const t2 = setTimeout(() => setSorot(''), 2600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [open, fokusProses]);
   const ungu = bolehUngu(peran);
   const kuning = bolehKuning(peran);
   const rk = useMemo(() => ringkas(o || {}), [o]);
@@ -249,7 +262,7 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                   const bayar = barisBayar(r);
                   const warnaBg = WARNA[r.warna]?.bg;
                   return (
-                    <div key={r.id} className={`rounded-lg border bg-white ${kd === 'lewat' ? 'border-red-300' : 'border-slate-200'}`}>
+                    <div key={r.id} data-proses-id={r.id} className={`rounded-lg border bg-white scroll-mt-24 transition-shadow duration-500 ${sorot === r.id ? 'ring-4 ring-blue-400/60 border-blue-400' : kd === 'lewat' ? 'border-red-300' : 'border-slate-200'}`}>
                       <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-100">
                         <span className="h-6 min-w-6 px-1.5 rounded-full bg-slate-800 text-white text-xs font-bold grid place-items-center">{i + 1}</span>
                         <span className="font-semibold text-sm px-2 py-0.5 rounded" style={{ background: warnaBg || 'transparent', color: bayar ? '#15803d' : '#1e293b' }}>{r.jenis || 'Baris baru'}</span>
@@ -276,7 +289,7 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                           <div><Label>Tgl dok masuk</Label><DateOrText value={r.tglMasuk} onChange={setRow(i, 'tglMasuk')} quick={qTgl} /></div>
                           <div><Label>Tgl dok finish</Label><DateOrText value={r.tglFinish} onChange={setRow(i, 'tglFinish')} quick={qTgl} /></div>
                           <div><Label>Status</Label>
-                            <select className="inp" value={r.status} onChange={(e) => setRow(i, 'status')(e.target.value)}>
+                            <select data-status className="inp" value={r.status} onChange={(e) => setRow(i, 'status')(e.target.value)}>
                               {STATUS_PROSES.map((s) => <option key={s} value={s}>{s || '—'}</option>)}
                             </select>
                           </div>

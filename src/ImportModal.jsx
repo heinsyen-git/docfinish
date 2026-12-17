@@ -5,6 +5,7 @@ import { db } from './firebase';
 import { parseDocFinishExcel, BULAN } from './lib/parseExcel';
 import { buildSaran, mergeSaran } from './lib/saran';
 import { catat, jejak } from './lib/log';
+import { useEscTutup } from './ui/shared';
 
 const COLLECTION = 'documents';
 const BATCH_SIZE = 450; // batas Firestore 500 operasi per batch
@@ -19,6 +20,7 @@ export default function ImportModal({ open, onClose, onDone, user, profile }) {
   const [error, setError] = useState('');
   const [finished, setFinished] = useState(null);
 
+  useEscTutup(open, () => close());
   if (!open) return null;
 
   const reset = () => {

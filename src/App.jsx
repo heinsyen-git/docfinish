@@ -10,7 +10,7 @@ import PilihBahasa from './i18n/PilihBahasa';
 import Combobox from './Combobox';
 import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
 import { catat, jejak } from './lib/log';
-import { Field, Pager, DateOrText, TanggalInput, pad, todayISO, fmt } from './ui/shared';
+import { Field, Pager, DateOrText, TanggalInput, pad, todayISO, fmt, useEscTutup } from './ui/shared';
 // Daily Order Proses disembunyikan sementara (kode & data tetap ada). Untuk mengaktifkan lagi:
 // buka baris import ini dan baris 'order' di MODUL.
 // import OrderReport from './orders/OrderReport';
@@ -341,6 +341,7 @@ function DocFinish({ user, profile, akses }) {
     if (JSON.stringify(formData) !== awalForm.current && !window.confirm('Ada isian yang belum disimpan. Tutup form tanpa menyimpan?')) return;
     setIsModalOpen(false);
   };
+  useEscTutup(isModalOpen, () => tutupForm());
   const openEdit = (d) => {
     const f = { ...emptyForm(), ...d };
     setFormData(f); awalForm.current = JSON.stringify(f);

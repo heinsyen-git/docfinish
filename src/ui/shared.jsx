@@ -90,6 +90,18 @@ export function Pager({ page, pageCount, total, onGo, pageSize = 100 }) {
 }
 
 
+// Tombol Esc menutup jendela/form (lewat fungsi tutupnya sendiri, jadi konfirmasi "belum disimpan" tetap muncul)
+export function useEscTutup(aktif, fn) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    if (!aktif) return undefined;
+    const h = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) { e.preventDefault(); ref.current?.(); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [aktif]);
+}
+
 // ---------- Input tanggal yang bisa diketik bebas ----------
 // "12" → tgl 12 bulan & tahun ini · "12 des" / "12/12" / "1212" → 12 Des tahun ini
 // "12 des 25" / "12/12/2025" / "12122025" / "2025-12-12" juga bisa.
