@@ -391,8 +391,10 @@ export default function ItasReport({ user, profile, akses }) {
           </div>
           <div className="relative flex-1 max-w-xl min-w-[260px]">
             <Search className="h-5 w-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari no order, company, customer, jenis proses, PIC, remarks…"
-              className="w-full pl-10 pr-9 py-2 border border-slate-300 rounded-lg text-sm" />
+            <input data-cari value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari no order, company, customer, jenis proses, PIC, remarks…"
+              onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }}
+              className="w-full pl-10 pr-16 py-2 border border-slate-300 rounded-lg text-sm" />
+            {!q && <kbd className="font-sans hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-400 pointer-events-none" title="Tekan Ctrl+F untuk langsung mencari">Ctrl F</kbd>}
             {q && <button type="button" onClick={() => setQ('')} aria-label="Hapus pencarian" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>}
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 xl:ml-auto">

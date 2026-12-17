@@ -78,6 +78,20 @@ function Shell(ctx) {
     setModul(m);
     try { localStorage.setItem('woori:modul', m); window.history.replaceState(null, '', `#${m}`); } catch { /* abaikan */ }
   };
+  // Ctrl+F (⌘F di Mac) langsung ke kotak cari data. Saat form/jendela terbuka, Ctrl+F browser biasa tetap dipakai.
+  useEffect(() => {
+    const f = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return;
+      if (document.querySelector('.fixed.inset-0.z-50, [role="dialog"]')) return;
+      const el = [...document.querySelectorAll('input[data-cari]')].find((x) => x.offsetParent !== null);
+      if (!el) return;
+      e.preventDefault();
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.focus({ preventScroll: true }); el.select();
+    };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, []);
   // Link langsung: #itas, #itas/laporan, #docfinish
   useEffect(() => {
     const f = () => { const h = window.location.hash; if (/^#itas/.test(h)) setModul('itas'); else if (/^#docfinish/.test(h)) setModul('docfinish'); };
@@ -485,11 +499,14 @@ function DocFinish({ user, profile, akses }) {
               </div>
               <input
                 type="text"
+                data-cari
+                onKeyDown={(e) => { if (e.key === 'Escape' && searchTerm) { e.stopPropagation(); setSearchTerm(''); } }}
                 placeholder={semua ? 'Cari di semua bulan: perusahaan, TKA, no order…' : 'Cari perusahaan, TKA, no order, dokumen, PIC…'}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="block w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
+                className="block w-full pl-10 pr-16 py-2 border border-slate-300 rounded-lg bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
               />
+              {!searchTerm && <kbd className="font-sans hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-400 pointer-events-none" title="Tekan Ctrl+F untuk langsung mencari">Ctrl F</kbd>}
             </div>
             {!semua && <>
             <select value={bulanIdx} onChange={(e) => { setBulanIdx(Number(e.target.value)); setFilterTanggal(''); }}

@@ -505,6 +505,7 @@ export const KAMUS = [
   ['Link laporan Daily Report ITAS', 'Daily Report ITAS link', 'ITAS 일일 보고 링크'],
   ['Membuka laporan lengkap: bisa dicari dan diunduh PDF. Penerima tetap login dengan akunnya sendiri; akun divisi PIC ITAS hanya bisa melihat, tidak bisa mengubah.', 'Opens the full report: searchable and downloadable as PDF. Recipients sign in with their own account; PIC ITAS division accounts can only view, not edit.', '전체 보고서를 엽니다: 검색과 PDF 다운로드가 가능합니다. 받는 사람은 본인 계정으로 로그인하며, ITAS 담당자 부서 계정은 보기만 가능하고 수정할 수 없습니다.'],
   ['Salin', 'Copy', '복사'],
+  ['Tekan Ctrl+F untuk langsung mencari', 'Press Ctrl+F to jump to search', 'Ctrl+F를 누르면 바로 검색합니다'],
   ['Disalin', 'Copied', '복사됨'],
 ];
 
