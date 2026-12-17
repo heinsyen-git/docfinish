@@ -69,9 +69,20 @@ function Shell(ctx) {
   const { user, profile, settings, logout } = ctx;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [modul, setModul] = useState(() => {
+    const h = window.location.hash;
+    if (/^#itas/.test(h)) return 'itas';
+    if (/^#docfinish/.test(h)) return 'docfinish';
     try { return localStorage.getItem('woori:modul') || 'docfinish'; } catch { return 'docfinish'; }
   });
-  const pilih = (m) => { setModul(m); try { localStorage.setItem('woori:modul', m); } catch { /* abaikan */ } };
+  const pilih = (m) => {
+    setModul(m);
+    try { localStorage.setItem('woori:modul', m); window.history.replaceState(null, '', `#${m}`); } catch { /* abaikan */ }
+  };
+  // Link langsung: #itas, #itas/laporan, #docfinish
+  useEffect(() => {
+    const f = () => { const h = window.location.hash; if (/^#itas/.test(h)) setModul('itas'); else if (/^#docfinish/.test(h)) setModul('docfinish'); };
+    window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f);
+  }, []);
   // Hak akses per divisi (Pengaturan → Hak akses, disimpan di meta/akses)
   const [aksesSemua, setAksesSemua] = useState(() => rapikanAkses(null));
   useEffect(() => onSnapshot(doc(db, 'meta', 'akses'),

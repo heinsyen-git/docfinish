@@ -484,6 +484,28 @@ export const KAMUS = [
   ['. Order yang sudah ada dengan nomor yang sama akan diganti dengan isi file.', '. Existing orders with the same number will be replaced by the file contents.', '. 같은 번호의 기존 주문은 파일 내용으로 대체됩니다.'],
   ['baris proses di sheet “', 'process rows in sheet “', '처리 행, 시트 “'],
   ['Judul kolom tidak ditemukan. Pastikan ada kolom "NO ORDER" dan "JENIS PROSES" seperti template.', 'Column headers not found. Make sure there are "NO ORDER" and "JENIS PROSES" columns as in the template.', '열 제목을 찾을 수 없습니다. 템플릿처럼 "NO ORDER"와 "JENIS PROSES" 열이 있는지 확인하세요.'],
+
+  // ---------- Masa berlaku, keluarga, link laporan ----------
+  ['Masa berlaku akan berakhir', 'Validity ending soon', '유효기간 만료 예정'],
+  ['≤ 3 bulan', '≤ 3 months', '3개월 이내'],
+  ['Berakhir ≤ 3 bulan', 'Ending ≤ 3 months', '3개월 내 만료'],
+  ['Masa berlaku berakhir', 'Validity ends', '유효기간 만료'],
+  [', urut dari yang paling dekat', ', nearest first', ', 가까운 순'],
+  ['Berakhir hari ini', 'Ends today', '오늘 만료'],
+  ['Tidak ada order yang masa berlakunya berakhir dalam 3 bulan.', 'No orders with validity ending within 3 months.', '3개월 내 유효기간이 끝나는 주문이 없습니다.'],
+  ['· berlaku s.d.', '· valid until', '· 유효기간'],
+  ['Keluarga TKA yang ikut', 'Accompanying family', '동반 가족'],
+  ['(opsional: istri, suami, anak, dll)', '(optional: wife, husband, children, etc.)', '(선택: 배우자, 자녀 등)'],
+  ['Tambah anggota keluarga', 'Add family member', '가족 추가'],
+  ['Hapus anggota keluarga', 'Remove family member', '가족 삭제'],
+  ['Nama, mis. Jung Jiwoo, Ms', 'Name, e.g. Jung Jiwoo, Ms', '이름, 예: Jung Jiwoo, Ms'],
+  ['Hubungan…', 'Relationship…', '관계…'],
+  ['Istri', 'Wife', '아내'], ['Suami', 'Husband', '남편'], ['Anak', 'Child', '자녀'], ['Orang tua', 'Parent', '부모'], ['Saudara', 'Sibling', '형제자매'], ['Lainnya', 'Other', '기타'],
+  ['Link laporan', 'Report link', '보고서 링크'],
+  ['Link laporan Daily Report ITAS', 'Daily Report ITAS link', 'ITAS 일일 보고 링크'],
+  ['Membuka laporan lengkap: bisa dicari dan diunduh PDF. Penerima tetap login dengan akunnya sendiri; akun divisi PIC ITAS hanya bisa melihat, tidak bisa mengubah.', 'Opens the full report: searchable and downloadable as PDF. Recipients sign in with their own account; PIC ITAS division accounts can only view, not edit.', '전체 보고서를 엽니다: 검색과 PDF 다운로드가 가능합니다. 받는 사람은 본인 계정으로 로그인하며, ITAS 담당자 부서 계정은 보기만 가능하고 수정할 수 없습니다.'],
+  ['Salin', 'Copy', '복사'],
+  ['Disalin', 'Copied', '복사됨'],
 ];
 
 // Bulan singkat (untuk tanggal "17 Des 2026")

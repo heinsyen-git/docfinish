@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Plus, ArrowUp, ArrowDown, Trash2, Lock, Copy, CheckCircle2 } from 'lucide-react';
+import { X, Plus, ArrowUp, ArrowDown, Trash2, Lock, Copy, CheckCircle2, Users } from 'lucide-react';
 import Combobox from '../Combobox';
 import { DateOrText, fmt, todayISO } from '../ui/shared';
 import {
   UNGU, KUNING, STATUS_PROSES, WARNA, TEMPLATE, barisKosong, barisBayar, keadaan, ringkas, terisi, bolehUngu, bolehKuning,
-  tagihanKosong, tagihanOrder, sisaTagihan, rupiah, ringkasTagihan,
+  tagihanKosong, tagihanOrder, sisaTagihan, rupiah, ringkasTagihan, HUBUNGAN,
 } from './schema';
 
 const TIDAK_PERLU = 'Tidak perlu';
@@ -135,6 +135,36 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                 {tUngu('penerima', 'Penerima order (PIC ITAS)', 'text', <Combobox value={o.penerima} onChange={set('penerima')} options={opsi.penerima || []} placeholder="Siapa yang menerima order, mis. Fera" />)}
                 {tUngu('masaBerlaku', 'Masa berlaku (sampai tanggal)', 'date', <DateOrText value={o.masaBerlaku} onChange={set('masaBerlaku')} />)}
                 {tUngu('okProses', 'OK proses (tampil di kolom PIC)', 'date', <DateOrText value={o.okProses} onChange={set('okProses')} quick={qTgl} />)}
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <Label>Keluarga TKA yang ikut <span className="font-normal text-slate-400">(opsional: istri, suami, anak, dll)</span></Label>
+                  {(o.keluarga || []).length > 0 && (
+                    <div className="space-y-2 mb-2">
+                      {(o.keluarga || []).map((k, i) => {
+                        const ubahK = (f) => (v) => setO((p) => ({ ...p, keluarga: p.keluarga.map((x, j) => (j === i ? { ...x, [f]: v } : x)) }));
+                        return ungu ? (
+                          <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-100/80 p-2">
+                            <Users className="h-4 w-4 text-slate-400 shrink-0" />
+                            <input className="inp flex-1 min-w-[12rem]" value={k.nama} onChange={(e) => ubahK('nama')(e.target.value)} placeholder="Nama, mis. Jung Jiwoo, Ms" aria-label={`Nama keluarga ${i + 1}`} />
+                            <select className="inp w-40" value={HUBUNGAN.includes(k.hubungan) || !k.hubungan ? k.hubungan : 'Lainnya'} onChange={(e) => ubahK('hubungan')(e.target.value)} aria-label={`Hubungan keluarga ${i + 1}`}>
+                              <option value="">Hubungan…</option>
+                              {HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}
+                            </select>
+                            <button type="button" onClick={() => setO((p) => ({ ...p, keluarga: p.keluarga.filter((_, j) => j !== i) }))} aria-label="Hapus anggota keluarga" title="Hapus anggota keluarga"
+                              className="p-2 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                          </div>
+                        ) : (
+                          <Kotak key={i}>{k.nama}{k.hubungan && <span className="text-slate-500"> · {k.hubungan}</span>}</Kotak>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {ungu ? (
+                    <button type="button" onClick={() => setO((p) => ({ ...p, keluarga: [...(p.keluarga || []), { nama: '', hubungan: '' }] }))}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-700 border border-slate-300 bg-white rounded-md hover:bg-slate-50">
+                      <Plus className="h-4 w-4" /> Tambah anggota keluarga
+                    </button>
+                  ) : !(o.keluarga || []).length && <Kotak><span className="text-slate-400 italic">tidak ada</span></Kotak>}
+                </div>
                 <div className="sm:col-span-2 lg:col-span-3"><Label>Catatan order</Label>
                   {ungu ? <textarea className="inp resize-y min-h-[5.5rem]" rows={tinggi(o.catatan, 4, 12)} value={o.catatan || ''} onChange={(e) => set('catatan')(e.target.value)} placeholder="Mis. PIC Woori : Ms. …, Request: …, Alamat : …, Jabatan : …" />
                     : <Kotak><span className="whitespace-pre-line">{o.catatan || <span className="text-slate-400 italic">tidak ada</span>}</span></Kotak>}

@@ -1,5 +1,13 @@
 // Impor & ekspor Excel "Daily Report Team ITAS" (format sama dengan file TEST DAILY).
-import { KOL, ringkas, barisBayar, rowId, orderId, periodeDari, WARNA, terisi, penerimaDari } from './schema.js';
+import { KOL, ringkas, barisBayar, rowId, orderId, periodeDari, WARNA, terisi, penerimaDari, HUBUNGAN } from './schema.js';
+
+// "Jung Jiwoo, Ms (Istri)" → { nama: 'Jung Jiwoo, Ms', hubungan: 'Istri' }
+const bacaKeluarga = (t) => {
+  const m = new RegExp(`^(.*?)\\s*\\((${HUBUNGAN.join('|')})\\)\\s*$`, 'i').exec(String(t || '').trim());
+  if (!m) return { nama: String(t || '').trim(), hubungan: '' };
+  return { nama: m[1], hubungan: HUBUNGAN.find((h) => h.toLowerCase() === m[2].toLowerCase()) };
+};
+const miripNama = (t) => /(^|[\s,])(mr|ms|mrs|miss|mstr|master)\.?(\s|$)/i.test(t || '');
 
 const pad = (n) => String(n).padStart(2, '0');
 const isoUTC = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -129,8 +137,12 @@ export async function bacaItasExcel(buffer) {
       remarks: ambil(row, 'remarks'), cv: ambil(row, 'cv', tanggal),
     };
     const acc = { quotTgl: ambil(row, 'quotTgl', tanggal), dpInv: ambil(row, 'dpInv', tanggal), dpPay: ambil(row, 'dpPay', tanggal), lunasInv: ambil(row, 'lunasInv', tanggal), lunasPay: ambil(row, 'lunasPay', tanggal) };
+    // Baris lanjutan yang hanya berisi nama di kolom Customer = keluarga TKA yang ikut
+    const hanyaCustomer = cur && head.customer && !head.tglOrder && !head.perusahaan && !head.noOrder;
+    if (hanyaCustomer) { (cur.keluarga ||= []).push(bacaKeluarga(head.customer)); head.customer = ''; }
     const adaHead = Object.values(head).some(Boolean);
     const adaProses = Object.values(p).some(Boolean);
+    if (hanyaCustomer && !adaProses) { kosongBeruntun = 0; continue; }
     if (!adaHead && !adaProses && !Object.values(acc).some(Boolean)) {
       if (++kosongBeruntun > 200) break; // sisa baris kosong yang hanya berformat
       continue;
@@ -268,7 +280,10 @@ async function bacaFormatPerusahaan(wb) {
       }
       // Keterangan: "PIC Woori : …", "Request: …", "Alamat : …", "Jabatan : …"
       if (d.perusahaan && !d.noOrder) catat(d.perusahaan);
-      if (d.customer && !d.noOrder) catat(d.customer);
+      if (d.customer && !d.noOrder) {
+        if (miripNama(d.customer) || warnaSel(row.getCell(c.customer)) === 'abu') (cur.keluarga ||= []).push(bacaKeluarga(d.customer));
+        else catat(d.customer);
+      }
       const barisProses = d.jenis && (d.tempat || d.pic || masuk || fin || cv1);
       if (!barisProses) { if (d.jenis) catat(d.jenis); tambahInvoice(d.invoice); continue; }
       // TGL. FINISH: "Finished 20 Mar 25" / "Finish by sistem" = selesai; tanggal saja = target
@@ -367,6 +382,8 @@ export async function bukuItasExcel(orders) {
     head.forEach((v, i) => tulis(r, i + 1, v, { bold: true, ...([1, 2, 3].includes(i) ? biru : {}) }, { align: { horizontal: i < 8 ? 'center' : 'left' } }));
     ws.getRow(r).height = 36;
     r++;
+    const awal = r;
+    const kel = o.keluarga || [];
     (o.proses || []).forEach((p) => {
       const warnaFont = { color: { argb: barisBayar(p) ? 'FF27A34C' : 'FF0E41E8' } };
       const vals = Array(18).fill(null);
@@ -378,6 +395,12 @@ export async function bukuItasExcel(orders) {
         tulis(r, i + 1, v, font, { fill: i === 8 && WARNA[p.warna]?.bg ? fill(`FF${WARNA[p.warna].bg.slice(1)}`) : undefined, align: { horizontal: i === 7 ? 'center' : 'left' } });
       });
       r++;
+    });
+    // Keluarga TKA: di kolom Customer baris berikutnya, latar abu-abu seperti template
+    kel.forEach((k, i) => {
+      const baris = awal + i;
+      if (baris >= r) { for (let j = 1; j <= 18; j++) tulis(baris, j, null); r = baris + 1; }
+      tulis(baris, 3, `${k.nama}${k.hubungan ? ` (${k.hubungan})` : ''}`, { bold: true }, { fill: fill('FFD9D9D9'), align: { horizontal: 'center' } });
     });
   });
   [17, 31.5, 21.4, 13.6, 11, 10, 10, 10.7, 29.5, 17.2, 12, 13.4, 13, 12, 30, 12, 10.2, 10.2].forEach((w, i) => { ws.getColumn(i + 1).width = w; });

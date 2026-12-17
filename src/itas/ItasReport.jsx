@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2, Layers, AlarmClock, CalendarClock, FileText, Receipt, Wallet, ChevronRight, ChevronDown, LayoutList, FileDown, MapPin, User } from 'lucide-react';
-import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { Plus, Search, Upload, Download, Loader2, ClipboardList, X, AlertTriangle, CheckCircle2, Layers, AlarmClock, CalendarClock, FileText, Receipt, Wallet, ChevronRight, ChevronDown, LayoutList, FileDown, MapPin, User, Hourglass, Link2, Check, Users } from 'lucide-react';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { BULAN } from '../lib/parseExcel';
 import { norm } from '../lib/saran';
@@ -12,6 +12,7 @@ import { bacaItasExcel, unduhItasExcel } from './excel';
 import {
   COLL, UNGU, KUNING, WARNA, TEMPLATE, TEMPAT_AWAL, HEAD_INFO, HEAD_ACC,
   emptyItas, penerimaOrder, tagihanOrder, ringkasTagihan, sisaTagihan, rupiah, bersihkan, orderId, ringkas, keadaan, barisBayar, barisKosong, terisi, peranItas, bolehUngu, bolehKuning, hariIni,
+  berlakuOrder, tambahBulan, sisaHari, pecahNama,
 } from './schema';
 
 const PAGE = 25;
@@ -81,6 +82,9 @@ export default function ItasReport({ user, profile, akses }) {
   const bolehBuat = isAdmin || (akses ? !!akses.itasBuat : bolehUngu(peran));
   const now = new Date();
   const [mode, setMode] = useState('jalan');
+  const hari = hariIni();
+  const batasBerlaku = tambahBulan(hari, 3);
+  const [berlakuN, setBerlakuN] = useState(null);
   const [bulanIdx, setBulanIdx] = useState(now.getMonth());
   const [tahun, setTahun] = useState(now.getFullYear());
   const periode = `${tahun}-${pad(bulanIdx + 1)}`;
@@ -91,8 +95,19 @@ export default function ItasReport({ user, profile, akses }) {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [fokus, setFokus] = useState('');
-  const [tampil, setTampil] = useState(() => { try { return localStorage.getItem('woori:itasTampil') === 'laporan' ? 'laporan' : 'ringkas'; } catch { return 'ringkas'; } });
-  const gantiTampil = (v) => { setTampil(v); try { localStorage.setItem('woori:itasTampil', v); } catch { /* abaikan */ } };
+  const [tampil, setTampil] = useState(() => {
+    if (/^#itas\/laporan/.test(window.location.hash)) return 'laporan';
+    try { return localStorage.getItem('woori:itasTampil') === 'laporan' ? 'laporan' : 'ringkas'; } catch { return 'ringkas'; }
+  });
+  const gantiTampil = (v) => {
+    setTampil(v);
+    try { localStorage.setItem('woori:itasTampil', v); window.history.replaceState(null, '', v === 'laporan' ? '#itas/laporan' : '#itas'); } catch { /* abaikan */ }
+  };
+  useEffect(() => {
+    const f = () => { if (/^#itas\/laporan/.test(window.location.hash)) setTampil('laporan'); };
+    window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f);
+  }, []);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [form, setForm] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -104,16 +119,41 @@ export default function ItasReport({ user, profile, akses }) {
     const ref = collection(db, COLL);
     const qy = mode === 'jalan' ? query(ref, where('selesai', '==', false))
       : mode === 'bulan' ? query(ref, where('periode', '==', periode))
-      : mode === 'tanggal' ? query(ref, where('tglOrder', '>=', tglA), where('tglOrder', '<=', tglB)) : ref;
+      : mode === 'tanggal' ? query(ref, where('tglOrder', '>=', tglA), where('tglOrder', '<=', tglB))
+      : mode === 'berlaku' ? query(ref, where('berlaku', '>=', hari), where('berlaku', '<=', batasBerlaku)) : ref;
     return onSnapshot(qy, (s) => {
       const rows = s.docs.map((d) => ({ ...emptyItas(), ...d.data(), id: d.id }));
-      rows.sort((a, b) => (b.tglOrder || '').localeCompare(a.tglOrder || '') || (b.noOrder || '').localeCompare(a.noOrder || ''));
+      if (mode === 'berlaku') rows.sort((a, b) => (a.berlaku || '').localeCompare(b.berlaku || '') || (a.noOrder || '').localeCompare(b.noOrder || ''));
+      else rows.sort((a, b) => (b.tglOrder || '').localeCompare(a.tglOrder || '') || (b.noOrder || '').localeCompare(a.noOrder || ''));
       setOrders(rows);
     }, (e) => {
       setOrders([]);
       setError(e.code === 'permission-denied' ? 'Akses ditolak. Pastikan Firestore Rules terbaru sudah dipublish.' : `Gagal memuat data: ${e.message}`);
     });
-  }, [mode, periode, tglA, tglB]);
+  }, [mode, periode, tglA, tglB, hari, batasBerlaku]);
+  // Jumlah order yang masa berlakunya berakhir dalam 3 bulan (untuk kartu)
+  useEffect(() => onSnapshot(
+    query(collection(db, COLL), where('berlaku', '>=', hari), where('berlaku', '<=', batasBerlaku)),
+    (s) => setBerlakuN(s.size), () => setBerlakuN(0),
+  ), [hari, batasBerlaku]);
+  // Sekali per browser admin: isi kolom "berlaku" untuk order lama (dari masa berlaku order & hasil proses)
+  useEffect(() => {
+    if (!isAdmin) return;
+    const KUNCI = 'woori:itasBerlakuV1';
+    try { if (localStorage.getItem(KUNCI)) return; } catch { return; }
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, COLL));
+        const perlu = snap.docs.filter((d) => { const x = d.data(); return berlakuOrder(x) !== (x.berlaku || '') && (berlakuOrder(x) || 'berlaku' in x); });
+        for (let i = 0; i < perlu.length; i += 300) {
+          const b = writeBatch(db);
+          perlu.slice(i, i + 300).forEach((d) => b.update(doc(db, COLL, d.id), { berlaku: berlakuOrder(d.data()), ...jejak(user, false) }));
+          await b.commit();
+        }
+        localStorage.setItem(KUNCI, '1');
+      } catch (e) { console.warn('Isi masa berlaku order lama gagal:', e?.code || e); }
+    })();
+  }, [isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPage(0); }, [mode, periode, tglA, tglB, q, fokus]);
   useEffect(() => {
     getDoc(doc(db, 'meta', 'saran')).then((s) => setSaran(s.exists() ? s.data() : {})).catch(() => setSaran({}));
@@ -135,7 +175,7 @@ export default function ItasReport({ user, profile, akses }) {
       prosesTagihan: gabung(all.flatMap((o) => (o.tagihan || []).map((t) => t.proses)), all.map((o) => (o.jenisUtama || '').replace(/\s+-\s+.*$/, '')), TEMPLATE.map((t) => t.nama)),
       jenis: gabung(rows.map((r) => r.jenis), TEMPLATE.flatMap((t) => t.rows.map((r) => r.jenis))),
       tempat: gabung(rows.map((r) => r.tempat), TEMPAT_AWAL),
-      pic: gabung(rows.map((r) => r.pic), saran?.pic || []),
+      pic: gabung(rows.flatMap((r) => pecahNama(r.pic)), (saran?.pic || []).flatMap(pecahNama)),
     };
   }, [orders, saran]);
 
@@ -155,6 +195,7 @@ export default function ItasReport({ user, profile, akses }) {
       if (!t) return true;
       return ['noOrder', 'perusahaan', 'customer', 'jenisUtama', 'catatan'].some((f) => String(o[f] || '').toLowerCase().includes(t))
         || penerimaOrder(o).toLowerCase().includes(t)
+        || (o.keluarga || []).some((k) => [k.nama, k.hubungan].some((v) => String(v || '').toLowerCase().includes(t)))
         || (o.proses || []).some((r) => [r.jenis, r.tempat, r.pic, r.remarks, r.status].some((v) => String(v || '').toLowerCase().includes(t)));
     });
   }, [withR, q, fokus]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +209,7 @@ export default function ItasReport({ user, profile, akses }) {
   // Salin order: data order & langkah proses ikut, tanggal/status/accounting dikosongkan, No order diisi baru
   const salin = (o) => {
     const salinan = {
-      ...emptyItas(), perusahaan: o.perusahaan, customer: o.customer, penerima: o.penerima, jenisUtama: o.jenisUtama, catatan: o.catatan,
+      ...emptyItas(), perusahaan: o.perusahaan, customer: o.customer, keluarga: (o.keluarga || []).map((k) => ({ ...k })), penerima: o.penerima, jenisUtama: o.jenisUtama, catatan: o.catatan,
       tglOrder: hariIni(),
       proses: (o.proses || []).map(({ jenis, tempat, pic, warna, hasil }) => barisKosong({ jenis, tempat, pic, warna, hasil })),
     };
@@ -179,9 +220,11 @@ export default function ItasReport({ user, profile, akses }) {
     const asal = editing ? { ...emptyItas(), ...form.asli } : emptyItas();
     const src = { ...o };
     // Kolom tim lain tidak ikut berubah dari form ini
-    if (!bolehUngu(peran)) { HEAD_INFO.forEach((k) => { src[k] = asal[k]; }); src.proses = asal.proses; }
+    if (!bolehUngu(peran)) { HEAD_INFO.forEach((k) => { src[k] = asal[k]; }); src.proses = asal.proses; src.keluarga = asal.keluarga; }
     if (!bolehKuning(peran)) { HEAD_ACC.forEach((k) => { src[k] = asal[k]; }); src.cv = asal.cv; src.tagihan = asal.tagihan; }
     const data = bersihkan(src);
+    // Kolom turunan "berlaku" milik Tim Info: tim lain tidak mengubahnya
+    if (!bolehUngu(peran)) { if (editing && 'berlaku' in (form.asli || {})) data.berlaku = form.asli.berlaku; else delete data.berlaku; }
     // Kolom kosong yang belum pernah ada di data lama tidak ditulis, agar tidak dianggap mengubah kolom tim lain
     if (editing) Object.keys(data).forEach((k) => { const v = data[k]; if (!(k in (form.asli || {})) && (v === '' || (Array.isArray(v) && !v.length))) delete data[k]; });
     let id = editing ? form.initial.id : orderId(data.noOrder);
@@ -215,7 +258,8 @@ export default function ItasReport({ user, profile, akses }) {
 
   const cariQ = q.trim().toLowerCase();
   const judulLaporan = (mode === 'jalan' ? 'Order sedang berjalan' : mode === 'bulan' ? `Order ${BULAN[bulanIdx]} ${tahun}`
-    : mode === 'tanggal' ? (tglA === tglB ? `Order tanggal ${fmt(tglA)}` : `Order ${fmt(tglA)} s.d. ${fmt(tglB)}`) : 'Semua order')
+    : mode === 'tanggal' ? (tglA === tglB ? `Order tanggal ${fmt(tglA)}` : `Order ${fmt(tglA)} s.d. ${fmt(tglB)}`)
+    : mode === 'berlaku' ? `Masa berlaku berakhir ${fmt(hari)} s.d. ${fmt(batasBerlaku)}` : 'Semua order')
     + (fokus ? ` · ${FOKUS[fokus].l}` : '') + (q.trim() ? ` · cari “${q.trim()}”` : '');
   const cetakPdf = () => {
     const judul = document.title;
@@ -250,6 +294,13 @@ export default function ItasReport({ user, profile, akses }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <div className="relative">
+              <button type="button" onClick={() => setLinkOpen((v) => !v)} aria-expanded={linkOpen}
+                className="inline-flex items-center px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md">
+                <Link2 className="h-4 w-4 mr-2" /> Link laporan
+              </button>
+              {linkOpen && <LinkLaporan onClose={() => setLinkOpen(false)} />}
+            </div>
             <button type="button" onClick={() => unduhItasExcel(filtered)} disabled={!filtered.length}
               className="inline-flex items-center px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-md disabled:opacity-50">
               <Download className="h-4 w-4 mr-2" /> Unduh Excel
@@ -273,7 +324,7 @@ export default function ItasReport({ user, profile, akses }) {
       <main className="max-w-[98%] mx-auto px-4 sm:px-6 py-6 space-y-4">
         {error && <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
           {[['', { l: mode === 'jalan' ? 'Order berjalan' : 'Semua order', c: '#1d4ed8', ic: Layers }], ...fokusList].map(([k, f]) => {
             const on = fokus === k;
             const n = k ? hitung(k) : withR.length;
@@ -290,12 +341,27 @@ export default function ItasReport({ user, profile, akses }) {
               </button>
             );
           })}
+          {(() => {
+            const on = mode === 'berlaku';
+            return (
+              <button type="button" onClick={() => { setFokus(''); setMode(on ? 'jalan' : 'berlaku'); }} aria-pressed={on}
+                title={`Masa berlaku berakhir ${fmt(hari)} s.d. ${fmt(batasBerlaku)}`}
+                className={`group text-left rounded-xl border bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${on ? 'border-rose-500 ring-2 ring-rose-500/30' : 'border-slate-200'}`}>
+                <div className="flex items-center gap-2">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-700"><Hourglass className="h-4 w-4" /></span>
+                  <span className="ml-auto text-[11.5px] font-semibold uppercase tracking-wide text-slate-400">≤ 3 bulan</span>
+                </div>
+                <p className="mt-2 text-[28px] leading-none font-bold tabular-nums" style={{ color: berlakuN ? '#be123c' : '#94a3b8' }}>{berlakuN ?? '…'}</p>
+                <p className="mt-1 text-xs font-medium text-slate-500">Masa berlaku akan berakhir</p>
+              </button>
+            );
+          })()}
         </div>
 
-        <div className={`bg-white p-4 rounded-xl border border-slate-200 flex flex-col gap-3 ${mode === 'tanggal' ? '' : 'xl:flex-row xl:items-center'}`}>
+        <div className={`bg-white p-4 rounded-xl border border-slate-200 flex flex-col gap-3 ${mode === 'tanggal' || mode === 'berlaku' ? '' : 'xl:flex-row xl:items-center'}`}>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50" role="group" aria-label="Cakupan data">
-              {[['jalan', 'Sedang berjalan'], ['tanggal', 'Per tanggal'], ['bulan', 'Per bulan'], ['semua', 'Semua']].map(([id, l]) => (
+              {[['jalan', 'Sedang berjalan'], ['tanggal', 'Per tanggal'], ['bulan', 'Per bulan'], ['berlaku', 'Berakhir ≤ 3 bulan'], ['semua', 'Semua']].map(([id, l]) => (
                 <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id}
                   className={`px-3 py-1.5 text-sm font-medium rounded-md ${mode === id ? 'bg-white shadow-sm text-blue-700 border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}>{l}</button>
               ))}
@@ -317,6 +383,7 @@ export default function ItasReport({ user, profile, akses }) {
                 </div>
               </>;
             })()}
+            {mode === 'berlaku' && <span className="text-sm text-slate-600">Masa berlaku berakhir <b>{tglPendek(hari)}</b> s.d. <b>{tglPendek(batasBerlaku)}</b>, urut dari yang paling dekat</span>}
             {mode === 'bulan' && <>
               <select className={sel} value={bulanIdx} onChange={(e) => setBulanIdx(+e.target.value)} aria-label="Bulan">{BULAN.map((b, i) => <option key={b} value={i}>{b}</option>)}</select>
               <select className={sel} value={tahun} onChange={(e) => setTahun(+e.target.value)} aria-label="Tahun">{tahunOptions.map((y) => <option key={y}>{y}</option>)}</select>
@@ -374,7 +441,7 @@ export default function ItasReport({ user, profile, akses }) {
                 {orders && rows.length === 0 && (
                   <tr><td colSpan={18} className="p-10 text-center text-slate-500">
                     <ClipboardList className="h-10 w-10 mx-auto text-slate-300 mb-2" />
-                    {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : 'Belum ada data.'}
+                    {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : mode === 'berlaku' ? 'Tidak ada order yang masa berlakunya berakhir dalam 3 bulan.' : 'Belum ada data.'}
                   </td></tr>
                 )}
               </tbody>
@@ -388,7 +455,7 @@ export default function ItasReport({ user, profile, akses }) {
                       <tr className="cursor-pointer group/o" onClick={() => buka(o)}>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300 whitespace-nowrap`}>{fmt(o.tglOrder)}</td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><span className="font-semibold text-slate-900"><S t={o.perusahaan} /></span></td>
-                        <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><S t={o.customer} /></td>
+                        <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><S t={o.customer} /><Keluarga o={o} /></td>
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}>
                           <span className="font-semibold text-blue-700 text-[14.5px] break-all"><S t={o.noOrder} /></span>
                           {n > 0 && <>
@@ -400,6 +467,7 @@ export default function ItasReport({ user, profile, akses }) {
                         <td rowSpan={span} className={`${gabung} border-t-2 border-t-slate-300`}><SelAcc o={o} jenis="dp" /></td>
                         <td className={`${cel} border-t-2 border-t-slate-300 bg-slate-50 group-hover/o:bg-blue-50 text-center`}>
                           {terisi(o.masaBerlaku) && <span className="inline-block text-[13.5px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-800 text-white whitespace-nowrap" title="Masa berlaku order">{fmt(o.masaBerlaku)}</span>}
+                          <SisaBerlaku o={o} kecil />
                         </td>
                         <td colSpan={8} className={`${cel} border-t-2 border-t-slate-300 bg-slate-50 group-hover/o:bg-blue-50`}>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -459,7 +527,7 @@ export default function ItasReport({ user, profile, akses }) {
             {orders && rows.length === 0 && (
               <div className="p-10 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
                 <ClipboardList className="h-10 w-10 mx-auto text-slate-300 mb-2" />
-                {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : 'Belum ada data.'}
+                {withR.length ? 'Tidak ada order yang cocok.' : mode === 'jalan' ? 'Tidak ada order yang sedang berjalan.' : mode === 'berlaku' ? 'Tidak ada order yang masa berlakunya berakhir dalam 3 bulan.' : 'Belum ada data.'}
               </div>
             )}
             {rows.map((o, i) => <KartuOrder key={o.id} o={o} no={page * PAGE + i + 1} onBuka={() => buka(o)} peran={peran} />)}
@@ -472,6 +540,56 @@ export default function ItasReport({ user, profile, akses }) {
 
       <ItasForm open={!!form} initial={form?.initial} editing={!!form?.editing} onClose={() => setForm(null)} onSave={simpan} opsi={opsi} peran={peran} riwayat={riwayat} onSalin={bolehBuat && bolehUngu(peran) ? salin : null} dariOrder={form?.dari} onDelete={isAdmin && form?.editing ? () => hapus(form.initial).then((ok) => ok && setForm(null)) : null} />
       {isAdmin && <ImporItas open={importOpen} onClose={() => setImportOpen(false)} user={user} profile={profile} />}
+    </div>
+  );
+}
+
+// Keluarga TKA di sel Customer (abu-abu seperti di Excel)
+function Keluarga({ o }) {
+  const k = o.keluarga || [];
+  if (!k.length) return null;
+  return (
+    <div className="mt-1 space-y-0.5">
+      {k.map((x, i) => (
+        <div key={i} className="rounded px-1 bg-slate-200/80 text-slate-700 text-[13px] leading-snug">
+          <S t={x.nama} />{x.hubungan && <span className="text-slate-500 text-[12px]"> · {x.hubungan}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+// Penanda masa berlaku yang akan berakhir dalam 3 bulan
+function SisaBerlaku({ o, kecil }) {
+  const b = berlakuOrder(o);
+  if (!b) return null;
+  const n = sisaHari(b);
+  if (n < 0 || n > 92) return null;
+  const teks = n === 0 ? 'Berakhir hari ini' : `Berakhir ${n} hari lagi`;
+  if (kecil) return <div className={`mt-1 text-[12px] font-semibold ${n <= 30 ? 'text-red-700' : 'text-amber-700'}`}>{teks}</div>;
+  return <Chip c={n <= 30 ? 'red' : 'amber'} title={`Masa berlaku s.d. ${tglPendek(b)}`}>{teks}</Chip>;
+}
+// Link untuk membuka laporan lengkap (perlu login; akun "lihat" tidak bisa mengubah data)
+function LinkLaporan({ onClose }) {
+  const url = `${window.location.origin}${window.location.pathname}#itas/laporan`;
+  const [disalin, setDisalin] = useState(false);
+  const ref = useRef(null);
+  const salin = async () => {
+    try { await navigator.clipboard.writeText(url); setDisalin(true); }
+    catch { ref.current?.select(); }
+  };
+  return (
+    <div className="absolute right-0 top-full mt-2 z-30 w-[22rem] max-w-[90vw] rounded-xl border border-slate-200 bg-white p-4 shadow-xl text-left">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-800">Link laporan Daily Report ITAS</p>
+        <button type="button" onClick={onClose} aria-label="Tutup" className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
+      </div>
+      <p className="mt-1 text-[13px] text-slate-500">Membuka laporan lengkap: bisa dicari dan diunduh PDF. Penerima tetap login dengan akunnya sendiri; akun divisi PIC ITAS hanya bisa melihat, tidak bisa mengubah.</p>
+      <div className="mt-3 flex gap-2">
+        <input ref={ref} readOnly value={url} onFocus={(e) => e.target.select()} className="inp text-[13px] flex-1 min-w-0" aria-label="Link laporan" />
+        <button type="button" onClick={salin} className="inline-flex items-center gap-1 px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium whitespace-nowrap">
+          {disalin ? <><Check className="h-4 w-4" /> Disalin</> : 'Salin'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -508,7 +626,7 @@ function TabelCetak({ rows }) {
               <tr style={{ background: '#f1f5f9', borderTop: '2px solid #475569' }}>
                 <td className={`${td} whitespace-nowrap`}>{fmt(o.tglOrder)}</td>
                 <td className={`${td} font-semibold`}><S t={o.perusahaan} /></td>
-                <td className={td}><S t={o.customer} /></td>
+                <td className={td}><S t={o.customer} />{(o.keluarga || []).map((k, i) => <div key={i} style={{ background: '#d9d9d9', marginTop: 2, padding: '0 2px' }}><S t={k.nama} />{k.hubungan ? ` (${k.hubungan})` : ''}</div>)}</td>
                 <td className={`${td} font-semibold`} style={{ color: '#1d4ed8' }}><S t={o.noOrder} /><br /><span style={{ color: '#64748b', fontWeight: 400 }}>{r.selesai}/{(o.proses || []).length} selesai</span></td>
                 <td className={td}><SelAcc o={o} jenis="quot" cetak /></td>
                 <td className={td}><SelAcc o={o} jenis="dp" cetak /></td>
@@ -571,11 +689,16 @@ function KartuOrder({ o, no, onBuka, peran }) {
               {okT && <> · {okT}</>}
               {o.tglOrder && <span className="hidden sm:inline"> · order {tglPendek(o.tglOrder)}</span>}
               {penerimaOrder(o) && <> · diterima <b className="text-slate-700"><S t={penerimaOrder(o)} /></b></>}
-              {terisi(o.masaBerlaku) && <> · berlaku s.d. <b className="text-slate-700">{tglPendek(o.masaBerlaku)}</b></>}
+              {berlakuOrder(o) && <> · berlaku s.d. <b className="text-slate-700">{tglPendek(berlakuOrder(o))}</b></>}
             </p>
             <h3 className="mt-0.5 text-[17px] sm:text-[18.5px] font-bold uppercase tracking-tight text-slate-900 leading-snug break-words">{o.perusahaan ? <S t={o.perusahaan} /> : '—'}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px]">
               {o.customer && <span className="text-slate-700 font-medium"><S t={o.customer} /></span>}
+              {(o.keluarga || []).length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 text-[13px]" title={(o.keluarga || []).map((k) => `${k.nama}${k.hubungan ? ` (${k.hubungan})` : ''}`).join(', ')}>
+                  <Users className="h-3.5 w-3.5" />+ {(o.keluarga || []).map((k, i) => <React.Fragment key={i}>{i ? ', ' : ''}<S t={k.nama} />{k.hubungan ? <span className="text-slate-500"> ({k.hubungan})</span> : ''}</React.Fragment>)}
+                </span>
+              )}
               {o.jenisUtama && <span className="uppercase text-slate-500 break-words">{o.customer ? '· ' : ''}<S t={o.jenisUtama} /></span>}
               <span className="rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[13px] font-semibold">{proses.length} sub-proses</span>
             </div>
@@ -587,6 +710,7 @@ function KartuOrder({ o, no, onBuka, peran }) {
               <div className="h-1.5 flex-1 md:w-32 md:flex-none rounded-full bg-slate-200 overflow-hidden"><div className={`h-full rounded-full ${r.beres ? 'bg-green-500' : 'bg-blue-500'}`} style={{ width: `${r.pct}%` }} /></div>
             </div>
             <div className="flex flex-wrap gap-1.5 md:justify-end">
+              <SisaBerlaku o={o} />
               {r.lewat > 0 && <Chip c="red">{r.lewat} lewat target</Chip>}
               {r.hariini > 0 && <Chip c="amber">{r.hariini} selesai hari ini</Chip>}
               {berjalan.length > 0 && <Chip c="amber">{berjalan.length} proses berjalan</Chip>}

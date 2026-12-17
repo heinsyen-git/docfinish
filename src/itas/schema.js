@@ -110,13 +110,27 @@ export const barisKosong = (p = {}) => ({
   id: rowId(), hasil: false, masaBerlaku: '', jenis: '', tempat: '', pic: '', tglMasuk: '', tglFinish: '', status: '', remarks: '', warna: '', ...p,
 });
 export const emptyItas = () => ({
-  tglOrder: '', perusahaan: '', customer: '', noOrder: '', penerima: '', masaBerlaku: '', jenisUtama: '', okProses: '', catatan: '', tagihan: [],
+  tglOrder: '', perusahaan: '', customer: '', noOrder: '', penerima: '', masaBerlaku: '', jenisUtama: '', okProses: '', catatan: '', tagihan: [], keluarga: [],
   quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {},
 });
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const hariIni = () => iso(new Date());
 const isISO = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+
+// Keluarga TKA yang ikut (istri, anak, dll)
+export const HUBUNGAN = ['Istri', 'Suami', 'Anak', 'Orang tua', 'Saudara', 'Lainnya'];
+// Masa berlaku order = tanggal paling akhir dari masa berlaku order & hasil proses (dipakai filter "akan berakhir")
+export const berlakuOrder = (o) => [o.masaBerlaku, ...(o.proses || []).map((r) => r.masaBerlaku)].filter(isISO).sort().pop() || '';
+export const tambahBulan = (iso0, n) => {
+  const [y, m, d] = iso0.split('-').map(Number);
+  const t = new Date(y, m - 1 + n, d);
+  if (t.getDate() !== d) t.setDate(0); // 31 → akhir bulan
+  return iso(t);
+};
+export const sisaHari = (isoTgl) => Math.round((new Date(`${isoTgl}T00:00:00`) - new Date(`${hariIni()}T00:00:00`)) / 86400000);
+// Daftar PIC dipecah per nama: "Agif / Nora" → "Agif", "Nora"
+export const pecahNama = (v) => String(v || '').split(/\s*(?:\/|&|,|\+|\bdan\b)\s*/i).map((x) => x.trim()).filter((x) => x && x.length <= 40);
 
 /** Keadaan satu baris proses */
 export function keadaan(r) {
@@ -195,6 +209,8 @@ export function bersihkan(o) {
   }));
   const ids = new Set(d.proses.map((r) => r.id));
   d.cv = Object.fromEntries(Object.entries(o.cv || {}).filter(([id, v]) => ids.has(id) && terisi(v)).map(([id, v]) => [id, s(v, 60)]));
+  d.keluarga = (o.keluarga || []).slice(0, 20).map((k) => ({ nama: s(k.nama, 200), hubungan: s(k.hubungan, 40) })).filter((k) => k.nama);
+  d.berlaku = berlakuOrder(d);
   d.periode = periodeDari(d.tglOrder);
   d.selesai = ringkas(d).beres;
   return d;
