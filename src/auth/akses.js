@@ -7,6 +7,7 @@ export const DIVISI_LIST = [
   { id: 'acc', l: 'Accounting', ket: 'Quotation, DP, cash voucher, pelunasan' },
   { id: 'fin', l: 'Doc. Finish', ket: 'Daily Report Doc. Finish' },
   { id: 'semua', l: 'Semua bagian', ket: 'Akses luas tanpa menjadi admin' },
+  { id: 'lihat', l: 'Lihat saja', ket: 'Hanya melihat laporan, tidak bisa menambah atau mengubah data' },
 ];
 export const DIVISI = Object.fromEntries(DIVISI_LIST.map((d) => [d.id, d.l]));
 
@@ -30,6 +31,7 @@ export const BAWAAN = {
   acc: { docfinish: 'tidak', itas: 'acc', itasBuat: false },
   fin: { docfinish: 'isi', itas: 'lihat', itasBuat: false },
   semua: { docfinish: 'isi', itas: 'semua', itasBuat: true },
+  lihat: { docfinish: 'lihat', itas: 'lihat', itasBuat: false },
 };
 export const ADMIN_AKSES = { docfinish: 'isi', itas: 'semua', itasBuat: true };
 

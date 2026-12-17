@@ -85,7 +85,7 @@ service cloud.firestore {
     }
     // Bawaan bila admin belum pernah menyimpan pengaturan
     function aksesDocfinish() {
-      return aksesSaya().get('docfinish', divisi() == 'acc' ? 'tidak' : 'isi');
+      return aksesSaya().get('docfinish', divisi() == 'acc' ? 'tidak' : divisi() == 'lihat' ? 'lihat' : 'isi');
     }
     function aksesItas() {
       let d = divisi();
@@ -182,10 +182,11 @@ service cloud.firestore {
     match /meta/akses {
       allow read: if aktif();
       allow write: if admin()
-        && request.resource.data.keys().hasOnly(['itas', 'info', 'acc', 'fin', 'semua', 'diubahOleh', 'diubahPada'])
+        && request.resource.data.keys().hasOnly(['itas', 'info', 'acc', 'fin', 'semua', 'lihat', 'diubahOleh', 'diubahPada'])
         && aturanAksesValid(request.resource.data.itas) && aturanAksesValid(request.resource.data.info)
         && aturanAksesValid(request.resource.data.acc) && aturanAksesValid(request.resource.data.fin)
         && aturanAksesValid(request.resource.data.semua)
+        && (!('lihat' in request.resource.data) || aturanAksesValid(request.resource.data.lihat))
         && request.resource.data.diubahOleh == request.auth.uid
         && request.resource.data.diubahPada == request.time;
     }
@@ -224,7 +225,7 @@ service cloud.firestore {
       // Admin tidak bisa menonaktifkan atau menurunkan dirinya sendiri (mencegah terkunci tanpa admin)
       allow update: if admin()
         && request.resource.data.role in ['admin', 'staf']
-        && request.resource.data.get('divisi', 'semua') in ['itas', 'info', 'acc', 'fin', 'semua']
+        && request.resource.data.get('divisi', 'semua') in ['itas', 'info', 'acc', 'fin', 'semua', 'lihat']
         && (uid != request.auth.uid
             || (request.resource.data.role == 'admin' && request.resource.data.aktif == true));
       allow delete: if admin() && uid != request.auth.uid;

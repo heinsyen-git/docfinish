@@ -273,7 +273,7 @@ export default function ItasReport({ user, profile, akses }) {
   const peranTeks = {
     info: ['Tim Info', 'Anda mengisi data order dan rincian proses, dari tanggal order sampai proses selesai.', UNGU],
     acc: ['Accounting', 'Anda mengisi quotation, DP, cash voucher (Tgl CV), dan pelunasan.', KUNING],
-    lihat: [{ itas: 'PIC ITAS', fin: 'Doc. Finish' }[profile?.divisi] || 'Hanya lihat', 'Hanya lihat. Data diisi oleh Tim Info dan Accounting.', '#e2e8f0'],
+    lihat: [{ itas: 'PIC ITAS', fin: 'Doc. Finish', lihat: 'Lihat saja' }[profile?.divisi] || 'Hanya lihat', 'Hanya lihat. Data diisi oleh Tim Info dan Accounting.', '#e2e8f0'],
     semua: isAdmin ? null : ['Semua bagian', 'Anda bisa mengisi semua kolom: data order, rincian proses, quotation, DP, cash voucher, dan pelunasan.', '#e2e8f0'],
   }[peran];
   const fokusList = Object.entries(FOKUS).filter(([, f]) => !f.acc || peran !== 'info');
