@@ -139,6 +139,7 @@ export async function bacaItasExcel(buffer) {
     if (adaHead) {
       cur = {
         ...head, jenisUtama: p.jenis, penerima: penerimaDari(p.jenis), okProses: bacaOk(row.getCell(c.pic).value), ...acc, proses: [], cv: {}, sumber: r, catatan: p.remarks,
+        masaBerlaku: /^\d{4}-\d{2}-\d{2}$/.test(tanggal(row.getCell(c.masaBerlaku || 1).value)) ? tanggal(row.getCell(c.masaBerlaku || 1).value) : '',
       };
       if (!cur.noOrder) catatan.push(`Baris ${r}: No Order kosong.`);
       orders.push(cur);
@@ -247,6 +248,7 @@ async function bacaFormatPerusahaan(wb) {
         [c.tglMasuk, c.tglFinish].forEach((ci) => { const x = teks(row.getCell(ci).value); if (x && !isIso(tanggal(row.getCell(ci).value)) && !/^finish/i.test(x)) catat(x); });
         [d.status, d.remark].forEach(catat);
         tambahInvoice(d.invoice);
+        if (isIso(mb)) cur.masaBerlaku = mb;
         if (mbRaw !== null && mbRaw !== '' && !isIso(mb)) catat(`Masa berlaku: ${teks(mbRaw)}`);
         // Order satu langkah: proses tercatat di baris judul yang sama
         if (tempatAsli && (picAsli || isIso(masuk) || fin)) {
@@ -360,7 +362,7 @@ export async function bukuItasExcel(orders) {
   orders.forEach((o) => {
     const acc = (v) => (terisi(v) ? tgl(v) : '00-00-00');
     const head = [tgl(o.tglOrder), o.perusahaan, o.customer, o.noOrder && /^\d+$/.test(o.noOrder) ? +o.noOrder : o.noOrder,
-      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), null, (o.penerima && !penerimaDari(o.jenisUtama) ? `${o.jenisUtama || ''} - ${o.penerima}`.replace(/^ - /, '') : o.jenisUtama) || null, null, okTeks(o.okProses), null, null, null, o.catatan || null, null,
+      acc(o.quotTgl), acc(o.dpInv), acc(o.dpPay), tgl(o.masaBerlaku), (o.penerima && !penerimaDari(o.jenisUtama) ? `${o.jenisUtama || ''} - ${o.penerima}`.replace(/^ - /, '') : o.jenisUtama) || null, null, okTeks(o.okProses), null, null, null, o.catatan || null, null,
       tgl(o.lunasInv), tgl(o.lunasPay)];
     head.forEach((v, i) => tulis(r, i + 1, v, { bold: true, ...([1, 2, 3].includes(i) ? biru : {}) }, { align: { horizontal: i < 8 ? 'center' : 'left' } }));
     ws.getRow(r).height = 36;

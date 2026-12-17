@@ -124,7 +124,7 @@ service cloud.firestore {
     // Ungu = Tim Info (data order + rincian proses), kuning = Accounting (quotation, DP, CV, pelunasan)
     function itasValid(d) {
       return d.keys().hasOnly([
-          'tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'jenisUtama', 'okProses', 'catatan',
+          'tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'masaBerlaku', 'jenisUtama', 'okProses', 'catatan',
           'quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay', 'tagihan', 'proses', 'cv', 'periode', 'selesai',
           'dibuatOleh', 'dibuatPada', 'diubahOleh', 'diubahPada'])
         && d.noOrder is string && d.noOrder.size() > 0 && d.noOrder.size() <= 200
@@ -134,14 +134,14 @@ service cloud.firestore {
         && d.cv is map && d.cv.size() <= 80
         && d.get('tagihan', []) is list && d.get('tagihan', []).size() <= 30
         && teks(d, 'tglOrder', 40) && teks(d, 'perusahaan', 300) && teks(d, 'customer', 300)
-        && teks(d, 'penerima', 300) && teks(d, 'jenisUtama', 300) && teks(d, 'okProses', 300) && teks(d, 'catatan', 2000)
+        && teks(d, 'penerima', 300) && teks(d, 'masaBerlaku', 60) && teks(d, 'jenisUtama', 300) && teks(d, 'okProses', 300) && teks(d, 'catatan', 2000)
         && teks(d, 'quotTgl', 60) && teks(d, 'dpInv', 60) && teks(d, 'dpPay', 60)
         && teks(d, 'lunasInv', 60) && teks(d, 'lunasPay', 60)
         && d.diubahOleh == request.auth.uid
         && d.diubahPada == request.time;
     }
     function kolomInfo() {
-      return ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'jenisUtama', 'okProses', 'catatan', 'proses', 'periode', 'selesai'];
+      return ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'masaBerlaku', 'jenisUtama', 'okProses', 'catatan', 'proses', 'periode', 'selesai'];
     }
     function kolomAccItas() {
       return ['quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay', 'tagihan', 'cv'];

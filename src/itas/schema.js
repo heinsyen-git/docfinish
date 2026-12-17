@@ -35,7 +35,7 @@ export const KOL = [
 ];
 
 // Kolom judul order milik Tim Info dan Accounting (disimpan di dokumen order)
-export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'jenisUtama', 'okProses', 'catatan'];
+export const HEAD_INFO = ['tglOrder', 'perusahaan', 'customer', 'noOrder', 'penerima', 'masaBerlaku', 'jenisUtama', 'okProses', 'catatan'];
 export const HEAD_ACC = ['quotTgl', 'dpInv', 'dpPay', 'lunasInv', 'lunasPay'];
 // Kolom baris rincian proses (semua milik Tim Info). Tanggal CV per baris milik Accounting (peta cv).
 // ===== Tagihan Accounting (bisa lebih dari satu per order: per jenis proses & biaya) =====
@@ -110,7 +110,7 @@ export const barisKosong = (p = {}) => ({
   id: rowId(), hasil: false, masaBerlaku: '', jenis: '', tempat: '', pic: '', tglMasuk: '', tglFinish: '', status: '', remarks: '', warna: '', ...p,
 });
 export const emptyItas = () => ({
-  tglOrder: '', perusahaan: '', customer: '', noOrder: '', penerima: '', jenisUtama: '', okProses: '', catatan: '', tagihan: [],
+  tglOrder: '', perusahaan: '', customer: '', noOrder: '', penerima: '', masaBerlaku: '', jenisUtama: '', okProses: '', catatan: '', tagihan: [],
   quotTgl: '', dpInv: '', dpPay: '', lunasInv: '', lunasPay: '', proses: [], cv: {},
 });
 

@@ -38,7 +38,7 @@ const Label = ({ children, wajib }) => (
   <label className="block text-xs font-semibold text-slate-600 mb-1">{children}{wajib && <span className="text-red-600"> *</span>}</label>
 );
 
-export default function ItasForm({ open, initial, editing, onClose, onSave, opsi, peran, riwayat = [], onDelete }) {
+export default function ItasForm({ open, initial, editing, onClose, onSave, opsi, peran, riwayat = [], onDelete, onSalin, dariOrder }) {
   // Order lama: kolom Accounting lama ditampilkan sebagai satu tagihan
   const awal = useMemo(() => (initial ? { ...initial, tagihan: tagihanOrder(initial).map((t) => ({ ...t })) } : initial), [initial]);
   const [o, setO] = useState(awal);
@@ -115,7 +115,7 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
         <form onSubmit={submit} className="relative bg-white rounded-xl shadow-xl w-full max-w-6xl">
                     <div className="px-4 sm:px-6 py-4 border-b border-slate-100 flex justify-between items-start gap-4">
             <div>
-              <h3 className="text-lg font-semibold text-slate-900">{editing ? `Order ${o.noOrder} · ${o.perusahaan}` : 'Order baru · Daily Report ITAS'}</h3>
+              <h3 className="text-lg font-semibold text-slate-900">{editing ? `Order ${o.noOrder} · ${o.perusahaan}` : dariOrder ? `Order baru · salinan dari ${dariOrder}` : 'Order baru · Daily Report ITAS'}</h3>
               <p className="text-sm text-slate-500">{peranTeks}. Kolom tim lain tampil terkunci <Lock className="inline h-3 w-3" />.</p>
             </div>
             <button type="button" onClick={tutup} className="text-slate-400 hover:text-slate-600 p-1" aria-label="Tutup"><X className="h-5 w-5" /></button>
@@ -133,7 +133,7 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                 {tUngu('customer', 'Customer name', 'text', <Combobox value={o.customer} onChange={set('customer')} options={opsi.customer} placeholder="Mr. / Ms. …" />)}
                 {tUngu('noOrder', 'No order', 'text', <input className="inp" value={o.noOrder} onChange={(e) => set('noOrder')(e.target.value)} placeholder="Contoh: 86261" disabled={editing} title={editing ? 'No order tidak bisa diubah setelah disimpan' : ''} />)}
                 {tUngu('penerima', 'Penerima order (PIC ITAS)', 'text', <Combobox value={o.penerima} onChange={set('penerima')} options={opsi.penerima || []} placeholder="Siapa yang menerima order, mis. Fera" />)}
-                {tUngu('jenisUtama', 'Jenis proses (judul order)', 'text', <Combobox value={o.jenisUtama} onChange={set('jenisUtama')} options={opsi.jenisUtama} placeholder="Mis. ITAS Baru (12 bulan) - Dewi" />)}
+                {tUngu('masaBerlaku', 'Masa berlaku (sampai tanggal)', 'date', <DateOrText value={o.masaBerlaku} onChange={set('masaBerlaku')} />)}
                 {tUngu('okProses', 'OK proses (tampil di kolom PIC)', 'date', <DateOrText value={o.okProses} onChange={set('okProses')} quick={qTgl} />)}
                 <div className="sm:col-span-2 lg:col-span-3"><Label>Catatan order</Label>
                   {ungu ? <textarea className="inp resize-y min-h-[5.5rem]" rows={tinggi(o.catatan, 4, 12)} value={o.catatan || ''} onChange={(e) => set('catatan')(e.target.value)} placeholder="Mis. PIC Woori : Ms. …, Request: …, Alamat : …, Jabatan : …" />
@@ -206,6 +206,11 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
                 <span className="text-xs ml-auto px-2 py-0.5 rounded" style={{ background: KUNING }}>Tanggal CV diisi Accounting</span>
               </div>
               <div className="p-3 sm:p-4 space-y-3 bg-slate-50">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <Label>Jenis proses (judul order)</Label>
+                  {ungu ? <Combobox value={o.jenisUtama} onChange={set('jenisUtama')} options={opsi.jenisUtama} placeholder="Mis. EPO - Fera 23 November 2026" />
+                    : <Kotak><Lihat v={o.jenisUtama} /></Kotak>}
+                </div>
                 {o.proses.length === 0 && (
                   <p className="text-sm text-slate-500 text-center py-4">Belum ada rincian proses.{ungu && ' Tambah baris atau pakai contoh di bawah.'}</p>
                 )}
@@ -292,6 +297,14 @@ export default function ItasForm({ open, initial, editing, onClose, onSave, opsi
           </div>
 
           <div className="px-4 sm:px-6 py-4 border-t border-slate-100 flex justify-end gap-3 sticky bottom-0 bg-white rounded-b-xl">
+            {editing && onSalin && (
+              <button type="button" onClick={() => {
+                if (JSON.stringify(o) !== JSON.stringify(awal) && !window.confirm('Perubahan pada order ini belum disimpan dan tidak ikut tersalin. Lanjut menyalin?')) return;
+                onSalin(o);
+              }} className={`${onDelete ? '' : 'mr-auto '}inline-flex items-center gap-1.5 px-3 py-2 text-sm text-blue-700 border border-blue-200 rounded-md hover:bg-blue-50`}>
+                <Copy className="h-4 w-4" /> Salin jadi order baru
+              </button>
+            )}
             {onDelete && <button type="button" onClick={onDelete} className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 text-sm text-red-700 border border-red-200 rounded-md hover:bg-red-50"><Trash2 className="h-4 w-4" /> Hapus order</button>}
             <button type="button" onClick={tutup} className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50">{peran === 'lihat' ? 'Tutup' : 'Batal'}</button>
             {peran !== 'lihat' && (

@@ -5,6 +5,7 @@ import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/fires
 import { auth, db, isConfigured } from '../firebase';
 import { DEFAULT_SETTINGS, pesanAuth } from './security';
 import { catat } from '../lib/log';
+import PilihBahasa from '../i18n/PilihBahasa';
 
 const LAST_KEY = 'docfinish:lastActivity';
 const readLast = () => { try { return Number(localStorage.getItem(LAST_KEY)) || 0; } catch { return 0; } };
@@ -131,6 +132,7 @@ function Shell({ children }) {
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
+        <div className="flex justify-end mb-3"><PilihBahasa /></div>
         <div className="text-center mb-6">
           <div className="mx-auto h-12 w-12 rounded-xl bg-blue-600 text-white grid place-items-center"><Lock className="h-6 w-6" /></div>
           <h1 className="mt-3 text-xl font-bold text-slate-800">WOORI <span className="text-blue-600">ITAS</span></h1>

@@ -6,10 +6,11 @@ import { BULAN } from './lib/parseExcel';
 import ImportModal from './ImportModal';
 import AuthGate from './auth/AuthGate';
 import SettingsModal from './auth/Settings';
+import PilihBahasa from './i18n/PilihBahasa';
 import Combobox from './Combobox';
 import { buildSaran, SARAN_FIELDS, norm, SEP } from './lib/saran';
 import { catat, jejak } from './lib/log';
-import { Field, Pager, DateOrText, pad, todayISO, fmt } from './ui/shared';
+import { Field, Pager, DateOrText, TanggalInput, pad, todayISO, fmt } from './ui/shared';
 // Daily Order Proses disembunyikan sementara (kode & data tetap ada). Untuk mengaktifkan lagi:
 // buka baris import ini dan baris 'order' di MODUL.
 // import OrderReport from './orders/OrderReport';
@@ -96,6 +97,7 @@ function Shell(ctx) {
             ))}
           </div>
           <div className="flex items-center gap-1">
+            <PilihBahasa gelap />
             <button type="button" onClick={() => setIsSettingsOpen(true)} title="Pengaturan"
               className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm text-slate-200 hover:bg-slate-800">
               <SettingsIcon className="h-4 w-4" />
@@ -648,7 +650,7 @@ function DocFinish({ user, profile, akses }) {
               <form onSubmit={handleSubmit} className="px-6 py-5 bg-slate-50 rounded-b-xl">
                 <FormProgress data={formData} />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Field label="Tanggal (hari laporan)"><input type="date" name="tanggal" required value={formData.tanggal} onChange={handleInputChange} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch (_) { /* abaikan */ } }} className="inp h-[38px] cursor-pointer" /></Field>
+                  <Field label="Tanggal (hari laporan)"><TanggalInput name="tanggal" required value={formData.tanggal} onChange={setField('tanggal')} /></Field>
                   <Field label="Bulan">
                     <select name="bulan" value={formData.bulan} onChange={handleInputChange} className="inp">
                       {BULAN.map((b) => <option key={b}>{b}</option>)}
